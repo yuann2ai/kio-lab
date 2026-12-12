@@ -1,0 +1,71 @@
+// `npm run dev`가 떠 있는 상태에서 실행. 로컬 전용
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+
+const BASE = process.env.BASE || 'http://localhost:8787';
+const password = /UPLOAD_PASSWORD="?([^"\r\n]+)/.exec(readFileSync('.dev.vars', 'utf8'))[1];
+const TOKEN = 'test-token'; // .dev.vars의 "항상 통과" 테스트 시크릿은 토큰 값과 무관하게 통과시킴
+let cookie = '';
+const call = (path, opts = {}) => fetch(BASE + path, { ...opts, headers: { Cookie: cookie, ...opts.headers } });
+const post = (path, body) => call(path, { method: 'POST', body: JSON.stringify(body ?? {}) });
+const ok = (name) => console.log('PASS', name);
+
+assert.equal((await call('/api/files')).status, 401);
+assert.equal((await post('/api/uploads', { name: 'a', size: 1 })).status, 401);
+ok('비로그인 차단');
+
+assert.equal((await post('/api/login', { password, token: '' })).status, 403);
+ok('Turnstile 토큰 없이 거부');
+
+assert.equal((await post('/api/login', { password: 'wrong', token: TOKEN })).status, 401);
+const login = await post('/api/login', { password, token: TOKEN });
+assert.equal(login.status, 200);
+cookie = login.headers.get('set-cookie').split(';')[0];
+ok('로그인');
+
+assert.equal((await post('/api/uploads', { name: 'big', size: 1024 ** 3 + 1 })).status, 413);
+ok('1GB 초과 거부');
+
+async function upload(name, data) {
+  const created = await post('/api/uploads', { name, size: data.length });
+  assert.equal(created.status, 201);
+  const { id, partSize } = await created.json();
+  assert.equal((await post(`/api/uploads/${id}/complete`)).status, 409);
+  assert.equal((await call(`/api/uploads/${id}/parts/1`, { method: 'PUT', body: 'x' })).status, 400);
+  for (let n = 1; n <= Math.ceil(data.length / partSize); n++) {
+    const res = await call(`/api/uploads/${id}/parts/${n}`, { method: 'PUT', body: data.subarray((n - 1) * partSize, n * partSize) });
+    assert.equal(res.status, 200, await res.text());
+  }
+  assert.equal((await post(`/api/uploads/${id}/complete`)).status, 200);
+  return id;
+}
+
+const data = randomBytes(45 * 1024 ** 2);
+const id = await upload("테스트 (1)'.bin", data);
+const dl = await fetch(`${BASE}/d/${id}`);
+assert.equal(dl.status, 200);
+assert.match(dl.headers.get('content-disposition'), /^attachment/);
+assert.ok(Buffer.from(await dl.arrayBuffer()).equals(data));
+ok('45MB 분할 업로드 후 비로그인 다운로드, 내용 일치');
+
+assert.equal((await call(`/api/files/${id}`, { method: 'DELETE' })).status, 200);
+assert.equal((await fetch(`${BASE}/d/${id}`)).status, 404);
+ok('삭제');
+
+const old = await upload('old.txt', Buffer.from('hello'));
+execSync(`npx wrangler d1 execute file-share --local --command "UPDATE files SET expires_at = 1 WHERE id = '${old}'"`, { stdio: 'ignore' });
+assert.equal((await fetch(`${BASE}/d/${old}`)).status, 404);
+assert.equal((await fetch(`${BASE}/__scheduled?cron=0+*+*+*+*`)).status, 200);
+assert.equal((await call(`/api/files/${old}`, { method: 'DELETE' })).status, 404);
+ok('만료 차단 및 예약 정리');
+
+assert.equal((await call('/api/uploads', { method: 'POST', body: '{}', headers: { Origin: 'https://evil.example' } })).status, 403);
+ok('다른 출처 차단');
+
+const codes = [];
+for (let i = 0; i < 11; i++) codes.push((await post('/api/login', { password: 'wrong', token: TOKEN })).status);
+assert.equal(codes.at(-1), 429);
+ok('로그인 시도 제한');
+execSync('npx wrangler d1 execute file-share --local --command "DELETE FROM login_attempts"', { stdio: 'ignore' });

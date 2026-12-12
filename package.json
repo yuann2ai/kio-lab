@@ -1,0 +1,15 @@
+{
+  "name": "file-share",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "db:local": "wrangler d1 execute file-share --local --file=schema.sql",
+    "db:remote": "wrangler d1 execute file-share --remote --file=schema.sql",
+    "dev": "wrangler dev --test-scheduled",
+    "test": "node test/smoke.mjs",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.171.0"
+  }
+}

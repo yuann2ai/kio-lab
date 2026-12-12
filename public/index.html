@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>파일 공유</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
+  input, button { font: inherit; padding: 8px 12px; }
+  #drop { display: block; border: 2px dashed #888; border-radius: 12px; padding: 40px 16px; text-align: center; cursor: pointer; }
+  #drop.over { border-color: #3b82f6; }
+  progress { width: 100%; }
+  li { margin: 12px 0; overflow-wrap: anywhere; }
+  small { opacity: .7; display: block; }
+  #turnstile { margin: 12px 0; }
+</style>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit" async defer></script>
+</head>
+<body>
+<h1>파일 공유</h1>
+<form id="login" hidden>
+  <input id="password" type="password" placeholder="비밀번호" autocomplete="current-password" required>
+  <div id="turnstile"></div>
+  <button>로그인</button>
+</form>
+<main id="app" hidden>
+  <label id="drop">파일을 끌어다 놓거나 눌러서 선택 (파일당 1GB, 7일 보관)<input id="input" type="file" multiple hidden></label>
+  <progress id="bar" max="1" value="0" hidden></progress>
+  <ul id="list"></ul>
+  <button id="logout">로그아웃</button>
+</main>
+<p id="msg" role="status"></p>
+<script>
+const $ = (id) => document.getElementById(id);
+const show = (authed) => { $('login').hidden = authed; $('app').hidden = !authed; };
+const say = (text) => { $('msg').textContent = text; };
+
+async function api(path, options = {}) {
+  const res = await fetch(path, options);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    if (res.status === 401 && path !== '/api/login') show(false);
+    throw new Error(data.error || `오류 (${res.status})`);
+  }
+  return data;
+}
+const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body ?? {}) });
+const button = (text, onClick) => {
+  const b = document.createElement('button');
+  b.textContent = text;
+  b.onclick = () => Promise.resolve(onClick()).catch((e) => say(e.message));
+  return b;
+};
+
+async function refresh() {
+  const { files } = await api('/api/files');
+  show(true);
+  $('list').replaceChildren(...files.map((f) => {
+    const li = document.createElement('li');
+    const a = document.createElement('a');
+    a.href = `/d/${f.id}`;
+    a.textContent = f.name;
+    const info = document.createElement('small');
+    info.textContent = `${(f.size / 1048576).toFixed(1)} MB · ${new Date(f.expires_at * 1000).toLocaleString('ko-KR')} 만료`;
+    li.append(a, info,
+      button('링크 복사', async () => { await navigator.clipboard.writeText(a.href); say('링크를 복사했습니다.'); }),
+      ' ',
+      button('삭제', async () => {
+        if (!confirm(`${f.name} 파일을 삭제할까요?`)) return;
+        await api(`/api/files/${f.id}`, { method: 'DELETE' });
+        await refresh();
+      }));
+    return li;
+  }));
+}
+
+let busy = false;
+async function upload(files) {
+  if (busy) return say('업로드가 진행 중입니다.');
+  busy = true;
+  $('bar').hidden = false;
+  try {
+    for (const file of files) {
+      say(`${file.name} 올리는 중…`);
+      $('bar').value = 0;
+      const { id, partSize } = await post('/api/uploads', { name: file.name, size: file.size });
+      try {
+        const total = Math.ceil(file.size / partSize);
+        for (let n = 1; n <= total; n++) {
+          const body = file.slice((n - 1) * partSize, n * partSize);
+          for (let attempt = 1; ; attempt++) {
+            try { await api(`/api/uploads/${id}/parts/${n}`, { method: 'PUT', body }); break; }
+            catch (e) { if (attempt >= 3) throw e; }
+          }
+          $('bar').value = n / total;
+        }
+        await post(`/api/uploads/${id}/complete`);
+      } catch (e) {
+        await api(`/api/files/${id}`, { method: 'DELETE' }).catch(() => {});
+        throw e;
+      }
+    }
+    say('업로드 완료');
+    await refresh();
+  } catch (e) {
+    say(e.message);
+  } finally {
+    busy = false;
+    $('bar').hidden = true;
+    $('input').value = '';
+  }
+}
+
+let turnstileWidget = null;
+let turnstileToken = '';
+window.onTurnstileLoad = async () => {
+  const { siteKey } = await api('/api/config').catch(() => ({ siteKey: '' }));
+  if (!siteKey) return say('사람 확인(Turnstile) 설정이 비어 있습니다. 서버에 TURNSTILE_SITE_KEY를 설정하세요.');
+  turnstileWidget = turnstile.render('#turnstile', {
+    sitekey: siteKey,
+    callback: (token) => { turnstileToken = token; },
+    'expired-callback': () => { turnstileToken = ''; },
+    'error-callback': () => { turnstileToken = ''; },
+  });
+};
+
+$('login').onsubmit = async (e) => {
+  e.preventDefault();
+  try {
+    await post('/api/login', { password: $('password').value, token: turnstileToken });
+    $('password').value = '';
+    say('');
+    await refresh();
+  } catch (err) {
+    say(err.message);
+  } finally {
+    if (turnstileWidget !== null) turnstile.reset(turnstileWidget);
+    turnstileToken = '';
+  }
+};
+$('logout').onclick = async () => { await post('/api/logout'); $('list').replaceChildren(); show(false); say(''); };
+$('input').onchange = (e) => upload([...e.target.files]);
+$('drop').ondragover = (e) => { e.preventDefault(); $('drop').classList.add('over'); };
+$('drop').ondragleave = () => $('drop').classList.remove('over');
+$('drop').ondrop = (e) => { e.preventDefault(); $('drop').classList.remove('over'); upload([...e.dataTransfer.files]); };
+refresh().catch(() => show(false));
+</script>
+</body>
+</html>

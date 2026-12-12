@@ -1,0 +1,19 @@
+CREATE TABLE IF NOT EXISTS files (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  upload_id TEXT,
+  ready INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS parts (
+  file_id TEXT NOT NULL,
+  n INTEGER NOT NULL,
+  etag TEXT NOT NULL,
+  PRIMARY KEY (file_id, n)
+);
+CREATE TABLE IF NOT EXISTS login_attempts (
+  ip TEXT NOT NULL,
+  at INTEGER NOT NULL
+);

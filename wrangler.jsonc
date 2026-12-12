@@ -1,0 +1,17 @@
+{
+  "name": "file-share",
+  "main": "src/index.js",
+  "compatibility_date": "2026-06-01",
+  "assets": { "directory": "./public" },
+  "vars": {
+    // Turnstile 사이트 키 (공개값, 커밋해도 안전). 배포 전 실제 키로 교체.
+    // 아래 값은 Cloudflare의 "항상 통과" 테스트용 키
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+  },
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "file-share" }],
+  "d1_databases": [
+    // 배포 전: `npx wrangler d1 create file-share` 결과의 ID로 교체
+    { "binding": "DB", "database_name": "file-share", "database_id": "00000000-0000-0000-0000-000000000000" }
+  ],
+  "triggers": { "crons": ["0 * * * *"] }
+}
