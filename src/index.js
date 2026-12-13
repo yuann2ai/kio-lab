@@ -1,5 +1,7 @@
+import { storage } from './storage.js';
+
 const MAX_FILE = 1024 ** 3;            // 파일당 1GB
-const MAX_TOTAL = 10 * 1024 ** 3;      // 전체 저장 상한 10GB
+const MAX_TOTAL = 8 * 1024 ** 3;       // 전체 저장 상한 8GiB (Oracle Object Storage 무료 Standard 10GB 안쪽)
 const PART = 20 * 1024 ** 2;           // 조각 크기
 const TTL = 7 * 24 * 3600;             // 보관 7일
 const PENDING_TTL = 24 * 3600;         // 미완료 업로드 정리
@@ -88,7 +90,7 @@ async function createUpload(request, env) {
   ).bind(id, name, size, t, t + PENDING_TTL, MAX_TOTAL).run();
   if (!res.meta.changes) return fail(507, '전체 저장 공간이 가득 찼습니다.');
 
-  const upload = await env.FILES.createMultipartUpload(id);
+  const upload = await storage(env).createMultipartUpload(id);
   await env.DB.prepare('UPDATE files SET upload_id = ? WHERE id = ?').bind(upload.uploadId, id).run();
   return json({ id, partSize: PART }, 201);
 }
@@ -104,9 +106,24 @@ async function uploadPart(request, env, id, n) {
   const expected = n === total ? file.size - PART * (total - 1) : PART;
   if (Number(request.headers.get('Content-Length')) !== expected) return fail(400, '조각 크기가 올바르지 않습니다.');
 
-  const part = await env.FILES.resumeMultipartUpload(id, file.upload_id).uploadPart(n, request.body);
-  await env.DB.prepare('INSERT OR REPLACE INTO parts (file_id, n, etag) VALUES (?, ?, ?)').bind(id, n, part.etag).run();
+  // 길이가 고정된 스트림으로 넘긴다 (S3 UploadPart는 Content-Length가 필요해서 chunked 전송이 안 된다)
+  const body = request.body.pipeThrough(new FixedLengthStream(expected));
+  const part = await storage(env).resumeMultipartUpload(id, file.upload_id).uploadPart(n, body);
+  await env.DB.batch([
+    env.DB.prepare('INSERT OR REPLACE INTO parts (file_id, n, etag) VALUES (?, ?, ?)').bind(id, n, part.etag),
+    // 조각이 올라올 때마다 미완료 업로드의 정리 시점을 뒤로 민다 (이어올리기 가능 기간 연장)
+    env.DB.prepare('UPDATE files SET expires_at = ? WHERE id = ? AND ready = 0').bind(now() + PENDING_TTL, id),
+  ]);
   return json({ ok: true });
+}
+
+// 이어올리기용: 이미 올라간 조각 번호를 알려준다. 이미 완료된 업로드면 ready: true
+async function uploadStatus(env, id) {
+  const file = await env.DB.prepare('SELECT ready FROM files WHERE id = ? AND expires_at > ?').bind(id, now()).first();
+  if (!file) return fail(404, '업로드를 찾을 수 없습니다.');
+  if (file.ready) return json({ ready: true, path: `/d/${id}` });
+  const { results } = await env.DB.prepare('SELECT n FROM parts WHERE file_id = ? ORDER BY n').bind(id).all();
+  return json({ ready: false, partSize: PART, uploaded: results.map((r) => r.n) });
 }
 
 async function completeUpload(env, id) {
@@ -115,7 +132,7 @@ async function completeUpload(env, id) {
   const { results } = await env.DB.prepare('SELECT n AS partNumber, etag FROM parts WHERE file_id = ? ORDER BY n').bind(id).all();
   if (results.length !== Math.ceil(file.size / PART)) return fail(409, '아직 올라오지 않은 조각이 있습니다.');
 
-  const object = await env.FILES.resumeMultipartUpload(id, file.upload_id).complete(results);
+  const object = await storage(env).resumeMultipartUpload(id, file.upload_id).complete(results);
   if (object.size !== file.size) {
     await remove(env, { ...file, ready: 1 });
     return fail(400, '파일 크기가 일치하지 않습니다.');
@@ -130,9 +147,9 @@ async function completeUpload(env, id) {
 async function remove(env, file) {
   if (!file.ready && file.upload_id) {
     // 이미 완료되었거나 중단된 업로드면 abort가 실패할 수 있다. 객체 삭제는 계속 진행
-    await env.FILES.resumeMultipartUpload(file.id, file.upload_id).abort().catch(() => {});
+    await storage(env).resumeMultipartUpload(file.id, file.upload_id).abort().catch(() => {});
   }
-  await env.FILES.delete(file.id);
+  await storage(env).delete(file.id);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM parts WHERE file_id = ?').bind(file.id),
     env.DB.prepare('DELETE FROM files WHERE id = ?').bind(file.id),
@@ -141,7 +158,7 @@ async function remove(env, file) {
 
 async function download(env, id) {
   const file = await env.DB.prepare('SELECT * FROM files WHERE id = ? AND ready = 1 AND expires_at > ?').bind(id, now()).first();
-  const object = file && (await env.FILES.get(id));
+  const object = file && (await storage(env).get(id));
   if (!object) return new Response('파일이 없거나 만료되었습니다.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
   const encoded = encodeURIComponent(file.name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
   return new Response(object.body, {
@@ -182,6 +199,7 @@ async function handle(request, env) {
     return json({ files: results });
   }
   if (path === '/api/uploads' && method === 'POST') return createUpload(request, env);
+  if ((m = /^\/api\/uploads\/([\w-]{22})$/.exec(path)) && method === 'GET') return uploadStatus(env, m[1]);
   if ((m = /^\/api\/uploads\/([\w-]{22})\/parts\/(\d{1,4})$/.exec(path)) && method === 'PUT') return uploadPart(request, env, m[1], Number(m[2]));
   if ((m = /^\/api\/uploads\/([\w-]{22})\/complete$/.exec(path)) && method === 'POST') return completeUpload(env, m[1]);
   if ((m = /^\/api\/files\/([\w-]{22})$/.exec(path)) && method === 'DELETE') {

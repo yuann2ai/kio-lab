@@ -3,9 +3,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "db:local": "wrangler d1 execute file-share --local --file=schema.sql",
+    "db:local": "wrangler d1 execute file-share --local --env local --file=schema.sql",
     "db:remote": "wrangler d1 execute file-share --remote --file=schema.sql",
-    "dev": "wrangler dev --test-scheduled",
+    "dev": "wrangler dev --env local --test-scheduled",
     "test": "node test/smoke.mjs",
     "deploy": "wrangler deploy"
   },

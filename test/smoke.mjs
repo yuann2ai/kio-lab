@@ -54,8 +54,33 @@ assert.equal((await call(`/api/files/${id}`, { method: 'DELETE' })).status, 200)
 assert.equal((await fetch(`${BASE}/d/${id}`)).status, 404);
 ok('삭제');
 
+{
+  // 이어올리기: 1번·3번 조각만 올린 뒤 상태 조회 → 빠진 2번만 올려 완성
+  const big = randomBytes(45 * 1024 ** 2);
+  const created = await post('/api/uploads', { name: 'resume.bin', size: big.length });
+  const { id: rid, partSize } = await created.json();
+  const put = (n) => call(`/api/uploads/${rid}/parts/${n}`, { method: 'PUT', body: big.subarray((n - 1) * partSize, n * partSize) });
+  assert.equal((await put(1)).status, 200);
+  assert.equal((await put(3)).status, 200);
+
+  const status = await (await call(`/api/uploads/${rid}`)).json();
+  assert.deepEqual(status, { ready: false, partSize, uploaded: [1, 3] });
+  assert.equal((await post(`/api/uploads/${rid}/complete`)).status, 409);
+
+  assert.equal((await put(2)).status, 200);
+  assert.equal((await put(2)).status, 200); // 같은 조각을 다시 올려도 안전
+  assert.equal((await post(`/api/uploads/${rid}/complete`)).status, 200);
+  const done = await (await call(`/api/uploads/${rid}`)).json();
+  assert.deepEqual(done, { ready: true, path: `/d/${rid}` });
+  assert.ok(Buffer.from(await (await fetch(`${BASE}/d/${rid}`)).arrayBuffer()).equals(big));
+  assert.equal((await call(`/api/uploads/${'A'.repeat(22)}`)).status, 404);
+  assert.equal((await fetch(`${BASE}/api/uploads/${rid}`)).status, 401);
+  await call(`/api/files/${rid}`, { method: 'DELETE' });
+  ok('이어올리기: 올라간 조각 조회, 빠진 조각만 업로드 후 완성');
+}
+
 const old = await upload('old.txt', Buffer.from('hello'));
-execSync(`npx wrangler d1 execute file-share --local --command "UPDATE files SET expires_at = 1 WHERE id = '${old}'"`, { stdio: 'ignore' });
+execSync(`npx wrangler d1 execute file-share --local --env local --command "UPDATE files SET expires_at = 1 WHERE id = '${old}'"`, { stdio: 'ignore' });
 assert.equal((await fetch(`${BASE}/d/${old}`)).status, 404);
 assert.equal((await fetch(`${BASE}/__scheduled?cron=0+*+*+*+*`)).status, 200);
 assert.equal((await call(`/api/files/${old}`, { method: 'DELETE' })).status, 404);
@@ -68,4 +93,4 @@ const codes = [];
 for (let i = 0; i < 11; i++) codes.push((await post('/api/login', { password: 'wrong', token: TOKEN })).status);
 assert.equal(codes.at(-1), 429);
 ok('로그인 시도 제한');
-execSync('npx wrangler d1 execute file-share --local --command "DELETE FROM login_attempts"', { stdio: 'ignore' });
+execSync('npx wrangler d1 execute file-share --local --env local --command "DELETE FROM login_attempts"', { stdio: 'ignore' });

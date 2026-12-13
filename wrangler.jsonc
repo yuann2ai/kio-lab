@@ -3,15 +3,36 @@
   "main": "src/index.js",
   "compatibility_date": "2026-06-01",
   "assets": { "directory": "./public" },
+  // 배포본은 files.ya100.shop 커스텀 도메인만 쓴다 (workers.dev 주소 끔)
+  "workers_dev": false,
+  "routes": [{ "pattern": "files.ya100.shop", "custom_domain": true }],
   "vars": {
-    // Turnstile 사이트 키 (공개값, 커밋해도 안전). 배포 전 실제 키로 교체.
-    // 아래 값은 Cloudflare의 "항상 통과" 테스트용 키
-    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+    // Turnstile 사이트 키 (공개값). 위젯 이름 file-share, 허용 도메인 files.ya100.shop
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGttSayJk3--cX4_",
+    // 파일 저장소: Oracle Object Storage (S3 호환 API). 키 2개는 secret으로 등록
+    "S3_ENDPOINT": "https://nr8frywdblju.compat.objectstorage.ap-tokyo-1.oraclecloud.com",
+    "S3_REGION": "ap-tokyo-1",
+    "S3_BUCKET": "file-share"
   },
-  "r2_buckets": [{ "binding": "FILES", "bucket_name": "file-share" }],
   "d1_databases": [
-    // 배포 전: `npx wrangler d1 create file-share` 결과의 ID로 교체
-    { "binding": "DB", "database_name": "file-share", "database_id": "00000000-0000-0000-0000-000000000000" }
+    { "binding": "DB", "database_name": "file-share", "database_id": "c7e5c805-e668-43ad-8ddc-ed1280a38964" }
   ],
-  "triggers": { "crons": ["0 * * * *"] }
+  "triggers": { "crons": ["0 * * * *"] },
+
+  // 로컬 개발·테스트용 (`npm run dev`): S3 변수 없이 R2 시뮬레이터(env.FILES)에 저장한다.
+  // vars·바인딩은 env로 상속되지 않으므로 여기 다시 적는다.
+  "env": {
+    "local": {
+      "workers_dev": true,
+      "routes": [],
+      "vars": {
+        // Cloudflare의 "항상 통과" 테스트용 키
+        "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+      },
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "file-share" }],
+      "d1_databases": [
+        { "binding": "DB", "database_name": "file-share", "database_id": "c7e5c805-e668-43ad-8ddc-ed1280a38964" }
+      ]
+    }
+  }
 }

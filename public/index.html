@@ -42,7 +42,7 @@ async function api(path, options = {}) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     if (res.status === 401 && path !== '/api/login') show(false);
-    throw new Error(data.error || `오류 (${res.status})`);
+    throw Object.assign(new Error(data.error || `오류 (${res.status})`), { status: res.status });
   }
   return data;
 }
@@ -76,6 +76,62 @@ async function refresh() {
   }));
 }
 
+// 같은 파일(이름·크기·수정시각)을 다시 고르면 이어서 올리도록 업로드 ID를 브라우저에 기억해 둔다
+const resumeKey = (file) => `upload:${file.name}:${file.size}:${file.lastModified}`;
+const memory = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+  del: (k) => { try { localStorage.removeItem(k); } catch {} },
+};
+
+async function uploadFile(file) {
+  const key = resumeKey(file);
+  let id = memory.get(key);
+  let partSize;
+  let done = new Set();
+
+  if (id) {
+    try {
+      const status = await api(`/api/uploads/${id}`);
+      if (status.ready) { memory.del(key); return; } // 이전에 이미 완료됨
+      partSize = status.partSize;
+      done = new Set(status.uploaded);
+    } catch (e) {
+      if (e.status !== 404) throw e;
+      memory.del(key); // 서버에서 정리된 업로드: 처음부터 다시
+      id = null;
+    }
+  }
+  if (!id) {
+    ({ id, partSize } = await post('/api/uploads', { name: file.name, size: file.size }));
+    memory.set(key, id);
+  }
+
+  const total = Math.ceil(file.size / partSize);
+  if (done.size) say(`${file.name} 이어서 올리는 중… (${done.size}/${total} 조각은 이미 올라가 있음)`);
+  $('bar').value = done.size / total;
+  try {
+    for (let n = 1; n <= total; n++) {
+      if (done.has(n)) continue;
+      const body = file.slice((n - 1) * partSize, n * partSize);
+      for (let attempt = 1; ; attempt++) {
+        try { await api(`/api/uploads/${id}/parts/${n}`, { method: 'PUT', body }); break; }
+        catch (e) { if (attempt >= 3 || e.status === 401 || e.status === 404) throw e; }
+      }
+      done.add(n);
+      $('bar').value = done.size / total;
+    }
+    await post(`/api/uploads/${id}/complete`);
+    memory.del(key);
+  } catch (e) {
+    // 서버가 업로드를 없앴거나(404) 파일 검증에 실패(400)한 경우만 기억을 지운다.
+    // 그 외(네트워크 끊김, 로그인 만료 등)는 기억을 남겨 다시 고르면 이어서 올린다
+    if (e.status === 404 || e.status === 400) memory.del(key);
+    else e.message += ' — 같은 파일을 다시 선택하면 이어서 올립니다.';
+    throw e;
+  }
+}
+
 let busy = false;
 async function upload(files) {
   if (busy) return say('업로드가 진행 중입니다.');
@@ -85,22 +141,7 @@ async function upload(files) {
     for (const file of files) {
       say(`${file.name} 올리는 중…`);
       $('bar').value = 0;
-      const { id, partSize } = await post('/api/uploads', { name: file.name, size: file.size });
-      try {
-        const total = Math.ceil(file.size / partSize);
-        for (let n = 1; n <= total; n++) {
-          const body = file.slice((n - 1) * partSize, n * partSize);
-          for (let attempt = 1; ; attempt++) {
-            try { await api(`/api/uploads/${id}/parts/${n}`, { method: 'PUT', body }); break; }
-            catch (e) { if (attempt >= 3) throw e; }
-          }
-          $('bar').value = n / total;
-        }
-        await post(`/api/uploads/${id}/complete`);
-      } catch (e) {
-        await api(`/api/files/${id}`, { method: 'DELETE' }).catch(() => {});
-        throw e;
-      }
+      await uploadFile(file);
     }
     say('업로드 완료');
     await refresh();
@@ -147,5 +188,7 @@ $('drop').ondragleave = () => $('drop').classList.remove('over');
 $('drop').ondrop = (e) => { e.preventDefault(); $('drop').classList.remove('over'); upload([...e.dataTransfer.files]); };
 refresh().catch(() => show(false));
 </script>
+<!-- ya100 시작 페이지로 돌아가는 링크 (ya100-lab docs/MODULE-GUIDE.md) -->
+<script src="https://ya100.shop/_shared/home.js" defer></script>
 </body>
 </html>
