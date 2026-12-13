@@ -156,15 +156,47 @@ async function remove(env, file) {
   ]);
 }
 
-async function download(env, id) {
+// Range 헤더 해석 (단일 구간만). 없거나 해석할 수 없으면 null → 전체 전송, 범위 밖이면 'invalid'
+function parseRange(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec((header || '').trim());
+  if (!m || (m[1] === '' && m[2] === '')) return null;
+  let start, end;
+  if (m[1] === '') {
+    // bytes=-N : 마지막 N바이트
+    const n = Number(m[2]);
+    if (n === 0) return 'invalid';
+    start = Math.max(0, size - n);
+    end = size - 1;
+  } else {
+    start = Number(m[1]);
+    end = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1);
+  }
+  if (start >= size || start > end) return 'invalid';
+  return { offset: start, length: end - start + 1 };
+}
+
+const notFound = () =>
+  new Response('파일이 없거나 만료되었습니다.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+
+async function download(request, env, id) {
   const file = await env.DB.prepare('SELECT * FROM files WHERE id = ? AND ready = 1 AND expires_at > ?').bind(id, now()).first();
-  const object = file && (await storage(env).get(id));
-  if (!object) return new Response('파일이 없거나 만료되었습니다.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  if (!file) return notFound();
+  const range = parseRange(request.headers.get('Range'), file.size);
+  if (range === 'invalid') {
+    return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${file.size}`, 'Accept-Ranges': 'bytes' } });
+  }
+  const object = await storage(env).get(id, range ? { range } : {});
+  if (!object) return notFound();
   const encoded = encodeURIComponent(file.name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  const partial = range
+    ? { 'Content-Range': `bytes ${range.offset}-${range.offset + range.length - 1}/${file.size}`, 'Content-Length': String(range.length) }
+    : { 'Content-Length': String(object.size) };
   return new Response(object.body, {
+    status: range ? 206 : 200,
     headers: {
       'Content-Type': 'application/octet-stream',
-      'Content-Length': String(object.size),
+      'Accept-Ranges': 'bytes',
+      ...partial,
       'Content-Disposition': `attachment; filename="download"; filename*=UTF-8''${encoded}`,
       'X-Content-Type-Options': 'nosniff',
       'Content-Security-Policy': 'sandbox',
@@ -174,15 +206,45 @@ async function download(env, id) {
   });
 }
 
+// 상태 점검: D1과 파일 저장소에 실제로 접근해 본다. 로그인 없이 열려 있으므로
+// 저장소 요청 수(Oracle 무료 월 5만 회)를 아끼려고 결과를 60초 캐시한다.
+async function health(request, env) {
+  const cache = typeof caches !== 'undefined' ? caches.default : null;
+  const key = new Request(new URL('/api/health', request.url).toString());
+  const hit = cache && (await cache.match(key));
+  if (hit) return hit;
+  const result = { ok: true, db: false, storage: false, at: now() };
+  try {
+    await env.DB.prepare('SELECT 1').first();
+    result.db = true;
+  } catch (e) {
+    result.ok = false;
+    result.dbError = String(e.message || e).slice(0, 200);
+  }
+  try {
+    const st = storage(env);
+    if (st.check) await st.check();
+    else await st.head('__health__'); // R2 바인딩 (로컬)
+    result.storage = true;
+  } catch (e) {
+    result.ok = false;
+    result.storageError = String(e.message || e).slice(0, 200);
+  }
+  const res = Response.json(result, { status: result.ok ? 200 : 503, headers: { 'Cache-Control': 'public, max-age=60' } });
+  if (cache) await cache.put(key, res.clone()).catch(() => {});
+  return res;
+}
+
 async function handle(request, env) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
 
   let m = /^\/d\/([\w-]{22})$/.exec(path);
-  if (m && method === 'GET') return download(env, m[1]);
+  if (m && method === 'GET') return download(request, env, m[1]);
   if (!path.startsWith('/api/')) return fail(404, 'not found');
   if (path === '/api/config' && method === 'GET') return json({ siteKey: env.TURNSTILE_SITE_KEY || '' });
+  if (path === '/api/health' && method === 'GET') return health(request, env);
 
   if (!env.UPLOAD_PASSWORD || !env.SESSION_SECRET || !env.TURNSTILE_SECRET_KEY) return fail(500, '서버에 비밀값이 설정되지 않았습니다.');
   const origin = request.headers.get('Origin');
@@ -193,10 +255,12 @@ async function handle(request, env) {
   if (!(await loggedIn(request, env))) return fail(401, '로그인이 필요합니다.');
 
   if (path === '/api/files' && method === 'GET') {
-    const { results } = await env.DB.prepare(
-      'SELECT id, name, size, expires_at FROM files WHERE ready = 1 AND expires_at > ? ORDER BY created_at DESC'
-    ).bind(now()).all();
-    return json({ files: results });
+    const [list, usage] = await env.DB.batch([
+      env.DB.prepare('SELECT id, name, size, expires_at FROM files WHERE ready = 1 AND expires_at > ? ORDER BY created_at DESC').bind(now()),
+      // 용량 상한 계산과 같은 기준 (미완료 업로드의 예약분 포함)
+      env.DB.prepare('SELECT COALESCE(SUM(size), 0) AS used FROM files'),
+    ]);
+    return json({ files: list.results, used: usage.results[0].used, limit: MAX_TOTAL, maxFile: MAX_FILE });
   }
   if (path === '/api/uploads' && method === 'POST') return createUpload(request, env);
   if ((m = /^\/api\/uploads\/([\w-]{22})$/.exec(path)) && method === 'GET') return uploadStatus(env, m[1]);

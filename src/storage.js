@@ -35,7 +35,8 @@ function s3(env) {
   async function request(method, key, { query = [], body = null, headers = {}, unsigned = false } = {}) {
     const amzDate = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
     const day = amzDate.slice(0, 8);
-    const path = `${endpoint.pathname.replace(/\/$/, '')}/${rfc3986(bucket)}/${key.split('/').map(rfc3986).join('/')}`;
+    // key가 빈 문자열이면 버킷 자체 (HeadBucket)
+    const path = `${endpoint.pathname.replace(/\/$/, '')}/${rfc3986(bucket)}` + (key ? `/${key.split('/').map(rfc3986).join('/')}` : '');
     const qs = query
       .map(([k, v]) => [rfc3986(k), rfc3986(v ?? '')])
       .sort(([a, x], [b, y]) => (a < b ? -1 : a > b ? 1 : x < y ? -1 : x > y ? 1 : 0))
@@ -104,11 +105,20 @@ function s3(env) {
       return multipart(key, uploadId);
     },
     resumeMultipartUpload: (key, uploadId) => multipart(key, uploadId),
-    async get(key) {
-      const res = await request('GET', key);
+    // options.range = { offset, length } (R2 바인딩과 같은 모양). size는 R2처럼 객체 전체 크기
+    async get(key, options = {}) {
+      const r = options.range;
+      const headers = r ? { range: `bytes=${r.offset}-${r.offset + r.length - 1}` } : {};
+      const res = await request('GET', key, { headers });
       if (res.status === 404) return null;
       await check(res, 'GetObject');
-      return { key, body: res.body, size: Number(res.headers.get('Content-Length')) };
+      const total = /\/(\d+)$/.exec(res.headers.get('Content-Range') || '')?.[1];
+      return { key, body: res.body, size: Number(total ?? res.headers.get('Content-Length')) };
+    },
+    // 상태 점검: 버킷에 접근할 수 있는지 (HeadBucket)
+    async check() {
+      await check(await request('HEAD', ''), 'HeadBucket');
+      return true;
     },
     async delete(key) {
       const res = await request('DELETE', key);

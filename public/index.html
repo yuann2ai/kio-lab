@@ -12,6 +12,10 @@
   #drop { display: block; border: 2px dashed #888; border-radius: 12px; padding: 40px 16px; text-align: center; cursor: pointer; }
   #drop.over { border-color: #3b82f6; }
   progress { width: 100%; }
+  #stats { font-size: .9em; opacity: .8; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
+  #usage { font-size: .9em; opacity: .8; margin: 8px 0; }
+  #usage meter { width: 120px; vertical-align: middle; margin-left: 6px; }
+  #empty { opacity: .7; }
   li { margin: 12px 0; overflow-wrap: anywhere; }
   small { opacity: .7; display: block; }
   #turnstile { margin: 12px 0; }
@@ -27,7 +31,9 @@
 </form>
 <main id="app" hidden>
   <label id="drop">파일을 끌어다 놓거나 눌러서 선택 (파일당 1GB, 7일 보관)<input id="input" type="file" multiple hidden></label>
-  <progress id="bar" max="1" value="0" hidden></progress>
+  <p id="usage"></p>
+  <div id="progress" hidden><progress id="bar" max="1" value="0"></progress><p id="stats"></p></div>
+  <p id="empty" hidden>아직 올린 파일이 없습니다. 위 상자에 파일을 끌어다 놓으세요.</p>
   <ul id="list"></ul>
   <button id="logout">로그아웃</button>
 </main>
@@ -54,16 +60,27 @@ const button = (text, onClick) => {
   return b;
 };
 
+const GiB = 1024 ** 3;
+const fmtSize = (b) => (b >= GiB ? `${(b / GiB).toFixed(2)} GB` : `${(b / 1048576).toFixed(1)} MB`);
+const fmtTime = (sec) => (sec >= 3600 ? `${Math.floor(sec / 3600)}시간 ${Math.round((sec % 3600) / 60)}분` : sec >= 60 ? `${Math.floor(sec / 60)}분 ${Math.round(sec % 60)}초` : `${Math.max(1, Math.round(sec))}초`);
+
 async function refresh() {
-  const { files } = await api('/api/files');
+  const { files, used, limit } = await api('/api/files');
   show(true);
+  if (limit) {
+    $('usage').replaceChildren(`저장 공간 ${fmtSize(used)} / ${fmtSize(limit)} 사용 중`);
+    const meter = document.createElement('meter');
+    Object.assign(meter, { min: 0, max: limit, value: used, high: limit * 0.8, optimum: 0 });
+    $('usage').append(meter);
+  }
+  $('empty').hidden = files.length > 0;
   $('list').replaceChildren(...files.map((f) => {
     const li = document.createElement('li');
     const a = document.createElement('a');
     a.href = `/d/${f.id}`;
     a.textContent = f.name;
     const info = document.createElement('small');
-    info.textContent = `${(f.size / 1048576).toFixed(1)} MB · ${new Date(f.expires_at * 1000).toLocaleString('ko-KR')} 만료`;
+    info.textContent = `${fmtSize(f.size)} · ${new Date(f.expires_at * 1000).toLocaleString('ko-KR')} 만료`;
     li.append(a, info,
       button('링크 복사', async () => { await navigator.clipboard.writeText(a.href); say('링크를 복사했습니다.'); }),
       ' ',
@@ -108,19 +125,50 @@ async function uploadFile(file) {
   }
 
   const total = Math.ceil(file.size / partSize);
+  const sizeOf = (n) => (n === total ? file.size - partSize * (total - 1) : partSize);
   if (done.size) say(`${file.name} 이어서 올리는 중… (${done.size}/${total} 조각은 이미 올라가 있음)`);
-  $('bar').value = done.size / total;
+
+  // 진행률: 이미 올라간 조각 + 진행 중인 조각의 전송량. 속도는 이번에 보낸 양으로만 계산
+  const already = [...done].reduce((sum, n) => sum + sizeOf(n), 0);
+  const inflight = new Map();
+  let sent = 0;
+  const started = performance.now();
+  const draw = () => {
+    const now = [...inflight.values()].reduce((a, b) => a + b, 0);
+    const doneBytes = already + sent + now;
+    $('bar').value = doneBytes / file.size;
+    const sec = (performance.now() - started) / 1000;
+    const speed = (sent + now) / Math.max(sec, 0.001);
+    const left = speed > 0 ? (file.size - doneBytes) / speed : 0;
+    $('stats').textContent = `${file.name} · ${Math.floor((doneBytes / file.size) * 100)}% · ${fmtSize(doneBytes)} / ${fmtSize(file.size)}`
+      + (sec > 1 && speed > 0 ? ` · ${fmtSize(speed)}/s · 남은 시간 약 ${fmtTime(left)}` : '');
+  };
+  draw();
+
+  const queue = [];
+  for (let n = 1; n <= total; n++) if (!done.has(n)) queue.push(n);
   try {
-    for (let n = 1; n <= total; n++) {
-      if (done.has(n)) continue;
-      const body = file.slice((n - 1) * partSize, n * partSize);
-      for (let attempt = 1; ; attempt++) {
-        try { await api(`/api/uploads/${id}/parts/${n}`, { method: 'PUT', body }); break; }
-        catch (e) { if (attempt >= 3 || e.status === 401 || e.status === 404) throw e; }
+    // 조각을 동시에 PARALLEL개씩 올린다
+    const runner = async () => {
+      while (queue.length) {
+        const n = queue.shift();
+        const body = file.slice((n - 1) * partSize, n * partSize);
+        for (let attempt = 1; ; attempt++) {
+          try {
+            await putPart(`/api/uploads/${id}/parts/${n}`, body, (loaded) => { inflight.set(n, loaded); draw(); });
+            break;
+          } catch (e) {
+            inflight.delete(n);
+            if (attempt >= 3 || e.status === 401 || e.status === 404) { queue.length = 0; throw e; }
+          }
+        }
+        inflight.delete(n);
+        sent += sizeOf(n);
+        done.add(n);
+        draw();
       }
-      done.add(n);
-      $('bar').value = done.size / total;
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(PARALLEL, queue.length) }, runner));
     await post(`/api/uploads/${id}/complete`);
     memory.del(key);
   } catch (e) {
@@ -132,14 +180,34 @@ async function uploadFile(file) {
   }
 }
 
+const PARALLEL = 4;
+
+// 조각 하나를 XHR로 올린다 (fetch는 업로드 진행률을 알려 주지 않음)
+function putPart(url, body, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.upload.onprogress = (e) => onProgress(e.loaded);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      let error = `오류 (${xhr.status})`;
+      try { error = JSON.parse(xhr.responseText).error || error; } catch {}
+      if (xhr.status === 401) show(false);
+      reject(Object.assign(new Error(error), { status: xhr.status }));
+    };
+    xhr.onerror = () => reject(Object.assign(new Error('네트워크 오류'), { status: 0 }));
+    xhr.send(body);
+  });
+}
+
 let busy = false;
 async function upload(files) {
   if (busy) return say('업로드가 진행 중입니다.');
   busy = true;
-  $('bar').hidden = false;
+  $('progress').hidden = false;
   try {
     for (const file of files) {
-      say(`${file.name} 올리는 중…`);
+      say(files.length > 1 ? `${files.indexOf(file) + 1}/${files.length}번째 파일 올리는 중…` : '');
       $('bar').value = 0;
       await uploadFile(file);
     }
@@ -149,7 +217,7 @@ async function upload(files) {
     say(e.message);
   } finally {
     busy = false;
-    $('bar').hidden = true;
+    $('progress').hidden = true;
     $('input').value = '';
   }
 }

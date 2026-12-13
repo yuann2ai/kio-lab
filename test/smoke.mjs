@@ -50,6 +50,46 @@ assert.match(dl.headers.get('content-disposition'), /^attachment/);
 assert.ok(Buffer.from(await dl.arrayBuffer()).equals(data));
 ok('45MB 분할 업로드 후 비로그인 다운로드, 내용 일치');
 
+{
+  // 이어받기(Range): 중간 구간, 끝부분, 범위 밖
+  const r1 = await fetch(`${BASE}/d/${id}`, { headers: { Range: 'bytes=1000-1999' } });
+  assert.equal(r1.status, 206);
+  assert.equal(r1.headers.get('content-range'), `bytes 1000-1999/${data.length}`);
+  assert.ok(Buffer.from(await r1.arrayBuffer()).equals(data.subarray(1000, 2000)));
+  const r2 = await fetch(`${BASE}/d/${id}`, { headers: { Range: 'bytes=-500' } });
+  assert.equal(r2.status, 206);
+  assert.ok(Buffer.from(await r2.arrayBuffer()).equals(data.subarray(data.length - 500)));
+  const r3 = await fetch(`${BASE}/d/${id}`, { headers: { Range: `bytes=${data.length}-` } });
+  assert.equal(r3.status, 416);
+  ok('이어받기: Range 206·416');
+
+  // 목록에 사용량 포함
+  const list = await (await call('/api/files')).json();
+  assert.ok(list.used >= data.length && list.limit > list.used && list.maxFile > 0);
+  ok('목록에 사용량·상한 포함');
+
+  // 상태 점검 (로그인 불필요)
+  const h = await fetch(`${BASE}/api/health`);
+  assert.equal(h.status, 200);
+  const hj = await h.json();
+  assert.equal(hj.ok && hj.db && hj.storage, true);
+  ok('상태 점검 /api/health');
+}
+
+{
+  // 조각을 동시에 올려도 완성된다 (브라우저는 4개씩 병렬)
+  const par = randomBytes(70 * 1024 ** 2);
+  const { id: pid, partSize } = await (await post('/api/uploads', { name: 'parallel.bin', size: par.length })).json();
+  const n = Math.ceil(par.length / partSize);
+  const res = await Promise.all(Array.from({ length: n }, (_, i) =>
+    call(`/api/uploads/${pid}/parts/${i + 1}`, { method: 'PUT', body: par.subarray(i * partSize, (i + 1) * partSize) })));
+  assert.deepEqual(res.map((r) => r.status), Array(n).fill(200));
+  assert.equal((await post(`/api/uploads/${pid}/complete`)).status, 200);
+  assert.ok(Buffer.from(await (await fetch(`${BASE}/d/${pid}`)).arrayBuffer()).equals(par));
+  await call(`/api/files/${pid}`, { method: 'DELETE' });
+  ok('조각 병렬 업로드 후 내용 일치');
+}
+
 assert.equal((await call(`/api/files/${id}`, { method: 'DELETE' })).status, 200);
 assert.equal((await fetch(`${BASE}/d/${id}`)).status, 404);
 ok('삭제');
