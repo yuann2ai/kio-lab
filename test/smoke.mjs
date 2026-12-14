@@ -131,6 +131,7 @@ ok('45MB 분할 업로드 후 비로그인 다운로드, 내용 일치');
   assert.equal(h.status, 200);
   const hj = await h.json();
   assert.equal(hj.ok && hj.db && hj.storage, true);
+  assert.equal(typeof hj.usedPct, 'number');
   ok('상태 점검 /api/health');
 }
 

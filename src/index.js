@@ -339,8 +339,10 @@ async function health(request, env) {
   if (hit) return hit;
   const result = { ok: true, db: false, storage: false, at: now() };
   try {
-    await env.DB.prepare('SELECT 1').first();
+    const row = await env.DB.prepare('SELECT COALESCE(SUM(size), 0) AS used FROM files').first();
     result.db = true;
+    // 사용률만 내보낸다 (파일 이름·개수는 로그인 뒤 /api/files에서만). 서버 자원 감시가 읽는다.
+    result.usedPct = Math.round((row.used / MAX_TOTAL) * 1000) / 10;
   } catch (e) {
     result.ok = false;
     result.dbError = String(e.message || e).slice(0, 200);
