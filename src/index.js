@@ -3,6 +3,7 @@ import { storage } from './storage.js';
 const MAX_FILE = 1024 ** 3;            // 파일당 1GB
 const MAX_TOTAL = 8 * 1024 ** 3;       // 전체 저장 상한 8GiB (Oracle Object Storage 무료 Standard 10GB 안쪽)
 const MAX_COLLECTION_FILES = 200;      // 컬렉션당 최대 파일 수
+const CLEANUP_BATCH = 20;            // 요청/cron 1회당 저장소 삭제 최대 파일 수 (Workers 무료 플랜 50 서브요청 제한 이내)
 const PART = 20 * 1024 ** 2;           // 조각 크기
 const TTL = 7 * 24 * 3600;             // 보관 7일
 const PENDING_TTL = 24 * 3600;         // 미완료 업로드 정리
@@ -414,10 +415,15 @@ async function handle(request, env, ctx) {
   }
   if (path === '/api/collections' && method === 'POST') return createCollection(request, env);
   if ((m = /^\/api\/collections\/([\w-]{22})$/.exec(path)) && method === 'DELETE') {
-    const col = await env.DB.prepare('SELECT id FROM collections WHERE id = ?').bind(m[1]).first();
+    const col = await env.DB.prepare('SELECT id FROM collections WHERE id = ? AND expires_at > 0').bind(m[1]).first();
     if (!col) return fail(404, '컬렉션이 없습니다.');
-    while ((await removeCollectionFiles(env, col.id, { limit: MAX_COLLECTION_FILES })) === MAX_COLLECTION_FILES);
-    await env.DB.prepare('DELETE FROM collections WHERE id = ?').bind(col.id).run();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE collections SET expires_at = 0 WHERE id = ?').bind(col.id),
+      env.DB.prepare('UPDATE files SET expires_at = 0 WHERE collection_id = ?').bind(col.id),
+    ]);
+    await removeCollectionFiles(env, col.id, { limit: CLEANUP_BATCH, tolerateErrors: true });
+    const rem = await env.DB.prepare('SELECT 1 FROM files WHERE collection_id = ? LIMIT 1').bind(col.id).first();
+    if (!rem) await env.DB.prepare('DELETE FROM collections WHERE id = ?').bind(col.id).run();
     return json({ ok: true });
   }
   if (path === '/api/uploads' && method === 'POST') return createUpload(request, env);
@@ -437,10 +443,14 @@ export default {
   fetch: handle,
   async scheduled(_event, env) {
     const t = now();
-    const { results: expiredFiles } = await env.DB.prepare('SELECT * FROM files WHERE expires_at <= ? LIMIT 200').bind(t).all();
+    let budget = CLEANUP_BATCH;
+    const { results: expiredFiles } = await env.DB.prepare('SELECT * FROM files WHERE expires_at <= ? LIMIT ?')
+      .bind(t, budget)
+      .all();
     for (const file of expiredFiles) {
       await remove(env, file).catch((e) => console.error('cleanup failed', file.id, e));
     }
+    budget -= expiredFiles.length;
 
     const { results: deadCollections } = await env.DB.prepare(
       `SELECT c.id FROM collections c
@@ -451,7 +461,10 @@ export default {
 
     for (const col of deadCollections) {
       try {
-        await removeCollectionFiles(env, col.id, { limit: 200, tolerateErrors: true });
+        if (budget > 0) {
+          const deleted = await removeCollectionFiles(env, col.id, { limit: budget, tolerateErrors: true });
+          budget -= deleted;
+        }
         const rem = await env.DB.prepare('SELECT 1 FROM files WHERE collection_id = ? LIMIT 1').bind(col.id).first();
         if (!rem) await env.DB.prepare('DELETE FROM collections WHERE id = ?').bind(col.id).run();
       } catch (e) {

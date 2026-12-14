@@ -1,8 +1,11 @@
 // `npm run dev`가 떠 있는 상태에서 실행. 로컬 전용
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
-import { execSync } from 'node:child_process';
+import { execFile, execSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 
 const BASE = process.env.BASE || 'http://localhost:8787';
 const password = /UPLOAD_PASSWORD="?([^"\r\n]+)/.exec(readFileSync('.dev.vars', 'utf8'))[1];
@@ -260,18 +263,6 @@ execSync('npx wrangler d1 execute file-share --local --env local --command "DELE
   assert.equal((await call(`/api/collections/${cid}`, { method: 'DELETE' })).status, 404);
   ok('컬렉션 삭제 후 파일 다운로드 404');
 
-  // 컬렉션 파일 200개 상한 (201개째 400)
-  const { id: limitCid } = await (await post('/api/collections', { title: '상한 테스트' })).json();
-  for (let start = 0; start < 200; start += 4) {
-    const batch = Array.from({ length: 4 }, (_, j) =>
-      post('/api/uploads', { name: `f${start + j}`, size: 1, collection: limitCid, path: `f${start + j}` }));
-    const results = await Promise.all(batch);
-    for (const r of results) assert.equal(r.status, 201, r.status === 201 ? '' : await r.text());
-  }
-  assert.equal((await post('/api/uploads', { name: 'f200', size: 1, collection: limitCid, path: 'f200' })).status, 400);
-  assert.equal((await call(`/api/collections/${limitCid}`, { method: 'DELETE' })).status, 200);
-  ok('컬렉션 파일 201개째 400 차단');
-
   // cron 정리: 만료 컬렉션(내부 파일 포함) + 24시간 지난 빈 컬렉션
   const { id: expCid } = await (await post('/api/collections', { title: '만료 테스트' })).json();
   const expFid = await upload('exp.txt', Buffer.from('bye'), { collection: expCid, path: 'exp.txt' });
@@ -284,6 +275,54 @@ execSync('npx wrangler d1 execute file-share --local --env local --command "DELE
   assert.equal((await call(`/api/collections/${expCid}`, { method: 'DELETE' })).status, 404);
   assert.equal((await call(`/api/collections/${emptyCol.id}`, { method: 'DELETE' })).status, 404);
   ok('컬렉션 cron 정리(만료·24시간 빈 컬렉션)');
+
+  // 20개 초과 컬렉션 삭제: 즉시 404 숨김 + 요청당 20개만 삭제 + cron 반복으로 잔여 파일·컬렉션 정리
+  const d1Counts = async (cid) => {
+    const sql = `SELECT (SELECT COUNT(*) FROM files WHERE collection_id = '${cid}') AS files, (SELECT COUNT(*) FROM collections WHERE id = '${cid}') AS cols`;
+    const { stdout } = await execFileAsync(process.execPath, [
+      'node_modules/wrangler/bin/wrangler.js',
+      'd1', 'execute', 'file-share', '--local', '--env', 'local', '--json', '--command', sql,
+    ]);
+    return JSON.parse(stdout)[0].results[0];
+  };
+  const { id: batchCid } = await (await post('/api/collections', { title: '분할 정리 테스트' })).json();
+  const batchFids = [];
+  for (let start = 0; start < 45; start += 5) {
+    const fids = await Promise.all(
+      Array.from({ length: 5 }, (_, j) => upload(`b${start + j}.txt`, Buffer.from('xx'), { collection: batchCid, path: `b${start + j}.txt` }))
+    );
+    batchFids.push(...fids);
+  }
+  assert.equal((await call(`/api/collections/${batchCid}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await fetch(`${BASE}/api/public/c/${batchCid}`)).status, 404);
+  assert.equal((await call(`/api/collections/${batchCid}`, { method: 'DELETE' })).status, 404);
+  assert.ok(!(await (await call('/api/files')).json()).collections.some((c) => c.id === batchCid));
+  const dlStatuses = await Promise.all(batchFids.map((fid) => fetch(`${BASE}/d/${fid}`).then((r) => r.status)));
+  assert.deepEqual(dlStatuses, Array(45).fill(404));
+  assert.deepEqual(await d1Counts(batchCid), { files: 25, cols: 1 });
+
+  assert.equal((await fetch(`${BASE}/__scheduled?cron=0+*+*+*+*`)).status, 200);
+  assert.deepEqual(await d1Counts(batchCid), { files: 5, cols: 1 });
+
+  assert.equal((await fetch(`${BASE}/__scheduled?cron=0+*+*+*+*`)).status, 200);
+  assert.deepEqual(await d1Counts(batchCid), { files: 0, cols: 0 });
+  ok('20개 초과 컬렉션 삭제 즉시 404 및 cron 반복 정리');
+
+  // 컬렉션 파일 200개 상한 (201개째 400)
+  const { id: limitCid } = await (await post('/api/collections', { title: '상한 테스트' })).json();
+  for (let start = 0; start < 200; start += 4) {
+    const batch = Array.from({ length: 4 }, (_, j) =>
+      post('/api/uploads', { name: `f${start + j}`, size: 1, collection: limitCid, path: `f${start + j}` }));
+    const results = await Promise.all(batch);
+    for (const r of results) assert.equal(r.status, 201, r.status === 201 ? '' : await r.text());
+  }
+  assert.equal((await post('/api/uploads', { name: 'f200', size: 1, collection: limitCid, path: 'f200' })).status, 400);
+  assert.equal((await call(`/api/collections/${limitCid}`, { method: 'DELETE' })).status, 200);
+  for (let i = 0; i < 9; i++) {
+    assert.equal((await fetch(`${BASE}/__scheduled?cron=0+*+*+*+*`)).status, 200);
+  }
+  assert.deepEqual(await d1Counts(limitCid), { files: 0, cols: 0 });
+  ok('컬렉션 파일 201개째 400 차단');
 
   // 컬렉션 페이지 /c/<id> (200 HTML, 잘못된 id는 404). 임시 파일 삭제 시 wrangler dev가 재시작되므로 마지막에 실행
   assert.equal((await fetch(`${BASE}/c/bad`)).status, 404);
