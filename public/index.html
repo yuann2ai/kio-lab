@@ -4,44 +4,836 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
-<title>파일 공유</title>
+<meta name="color-scheme" content="light dark">
+<title>파일 공유 — ya100</title>
 <style>
-  :root { color-scheme: light dark; }
-  body { font-family: system-ui, sans-serif; max-width: 640px; margin: 40px auto; padding: 0 16px; }
-  input, button { font: inherit; padding: 8px 12px; }
-  #drop { display: block; border: 2px dashed #888; border-radius: 12px; padding: 40px 16px; text-align: center; cursor: pointer; }
-  #drop.over { border-color: #3b82f6; }
-  progress { width: 100%; }
-  #stats { font-size: .9em; opacity: .8; margin: 4px 0 0; font-variant-numeric: tabular-nums; }
-  #usage { font-size: .9em; opacity: .8; margin: 8px 0; }
-  #usage meter { width: 120px; vertical-align: middle; margin-left: 6px; }
-  #empty { opacity: .7; }
-  li { margin: 12px 0; overflow-wrap: anywhere; }
-  small { opacity: .7; display: block; }
-  #turnstile { margin: 12px 0; }
+  :root {
+    --bg: #f6f7f9;
+    --surface: #fff;
+    --text: #15181e;
+    --muted: #5d6573;
+    --line: #e3e6eb;
+    --accent: #2f6df6;
+    --accent-soft: #e8efff;
+    --warn: #c26a00;
+    --warn-soft: #fff4e5;
+    --danger: #d1242f;
+    --danger-soft: #ffebe9;
+    --ok: #1a7f37;
+    --ok-soft: #dafbe1;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px rgba(16, 24, 40, .06);
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115;
+      --surface: #171a21;
+      --text: #eceef2;
+      --muted: #9aa2b1;
+      --line: #262b35;
+      --accent: #6b97ff;
+      --accent-soft: #1c2640;
+      --warn: #f0a84b;
+      --warn-soft: #2e2213;
+      --danger: #f87171;
+      --danger-soft: #31191d;
+      --ok: #4ade80;
+      --ok-soft: #142b1d;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .35);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    line-height: 1.55;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    padding-bottom: 84px;
+  }
+  a { color: inherit; }
+  button, input { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .wrap {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 16px;
+  }
+
+  .top {
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .top .wrap {
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -.01em;
+    min-width: 0;
+  }
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: var(--accent);
+    color: #fff;
+    flex-shrink: 0;
+  }
+  .brand-sub {
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 13px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--surface);
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .1s ease;
+  }
+  .btn:hover:not(:disabled) {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  .btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .btn:active:not(:disabled) { transform: scale(.98); }
+  .btn:disabled { opacity: .6; cursor: not-allowed; }
+  .btn-primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.06);
+    color: #fff;
+  }
+  .btn-ghost {
+    padding: 6px 11px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .btn-sm {
+    padding: 6px 10px;
+    font-size: 13px;
+    border-radius: 8px;
+  }
+  .btn-danger:hover:not(:disabled) {
+    border-color: var(--danger);
+    color: var(--danger);
+    background: var(--danger-soft);
+  }
+  .btn-copied {
+    border-color: var(--ok);
+    color: var(--ok);
+    background: var(--ok-soft);
+  }
+
+  .hero {
+    padding: 28px 0 20px;
+  }
+  .hero-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .hero h1 {
+    margin: 0 0 6px;
+    font-size: clamp(24px, 4.5vw, 30px);
+    letter-spacing: -.02em;
+    line-height: 1.2;
+  }
+  .hero p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  .usage-box {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+  .usage-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    margin-bottom: 8px;
+    font-variant-numeric: tabular-nums;
+  }
+  .usage-label { color: var(--muted); }
+  .usage-num { font-weight: 600; }
+  .usage-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .usage-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width .3s ease, background-color .2s ease;
+  }
+  .usage-fill.warn { background: var(--warn); }
+  .usage-fill.danger { background: var(--danger); }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+  }
+
+  /* Login */
+  .login-wrap {
+    padding: 16px 0 32px;
+    display: flex;
+    justify-content: center;
+  }
+  .login-card {
+    width: 100%;
+    max-width: 400px;
+    padding: 24px 20px;
+  }
+  .login-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 18px;
+  }
+  .login-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 11px;
+    display: grid;
+    place-items: center;
+    background: var(--accent-soft);
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .login-head h2 {
+    margin: 0;
+    font-size: 18px;
+    letter-spacing: -.01em;
+  }
+  .login-head p {
+    margin: 2px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .field-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 6px;
+  }
+  .input {
+    width: 100%;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    font-size: 15px;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  .turnstile-box {
+    margin: 14px 0;
+    min-height: 65px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .login-submit {
+    width: 100%;
+    padding: 11px 16px;
+    font-size: 15px;
+  }
+
+  /* Upload card */
+  .upload-card {
+    padding: 16px;
+    margin-bottom: 18px;
+  }
+  #drop {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    border: 2px dashed var(--line);
+    border-radius: 12px;
+    padding: 34px 16px;
+    text-align: center;
+    cursor: pointer;
+    background: var(--bg);
+    transition: border-color .15s ease, background-color .15s ease;
+  }
+  #drop:hover, #drop:focus-visible, #drop.over {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+    outline: none;
+  }
+  .drop-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    display: grid;
+    place-items: center;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    color: var(--accent);
+    margin-bottom: 2px;
+  }
+  .drop-title {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .drop-sub {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .upload-options {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .opt-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .days-group {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    gap: 2px;
+  }
+  .day-btn {
+    border: 0;
+    background: transparent;
+    padding: 5px 12px;
+    border-radius: 7px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    transition: background-color .15s ease, color .15s ease;
+  }
+  .day-btn:hover { color: var(--text); }
+  .day-btn[aria-checked="true"] {
+    background: var(--accent);
+    color: #fff;
+  }
+  .day-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  /* Queue */
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 0 0 10px;
+  }
+  .section-title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--muted);
+  }
+  .queue-card {
+    padding: 14px 16px;
+    margin-bottom: 18px;
+  }
+  .queue-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .queue-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  .queue-item:last-child {
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .queue-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-width: 0;
+  }
+  .queue-name {
+    font-size: 14px;
+    font-weight: 600;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .q-badge {
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 999px;
+    flex-shrink: 0;
+    background: var(--bg);
+    color: var(--muted);
+    border: 1px solid var(--line);
+  }
+  .q-badge.uploading {
+    background: var(--accent-soft);
+    color: var(--accent);
+    border-color: transparent;
+  }
+  .q-badge.done {
+    background: var(--ok-soft);
+    color: var(--ok);
+    border-color: transparent;
+  }
+  .q-badge.error {
+    background: var(--danger-soft);
+    color: var(--danger);
+    border-color: transparent;
+  }
+  .q-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: var(--line);
+    overflow: hidden;
+  }
+  .q-fill {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: var(--accent);
+    transition: width .12s linear;
+  }
+  .q-fill.done { background: var(--ok); }
+  .q-fill.error { background: var(--danger); }
+  .q-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .q-meta.error-text { color: var(--danger); }
+
+  /* File list */
+  .file-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .file-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+  }
+  .file-main {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    flex: 1;
+  }
+  .file-icon {
+    width: 40px;
+    height: 40px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: var(--accent-soft);
+    color: var(--accent);
+    flex-shrink: 0;
+  }
+  .file-info {
+    min-width: 0;
+    flex: 1;
+  }
+  .file-name {
+    display: block;
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+    line-height: 1.35;
+  }
+  .file-name:hover {
+    color: var(--accent);
+    text-decoration: underline;
+  }
+  .file-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    margin-top: 3px;
+    font-size: 12.5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .meta-soon {
+    color: var(--warn);
+    font-weight: 600;
+  }
+  .file-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  /* Empty state */
+  .empty-card {
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--muted);
+  }
+  .empty-art {
+    display: inline-grid;
+    place-items: center;
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .empty-title {
+    margin: 0 0 4px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .empty-desc {
+    margin: 0;
+    font-size: 13.5px;
+  }
+
+  /* Full-window drag overlay */
+  #drop-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(15, 17, 21, .52);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    pointer-events: none;
+  }
+  .overlay-box {
+    width: 100%;
+    max-width: 420px;
+    padding: 36px 24px;
+    border-radius: 18px;
+    background: var(--surface);
+    border: 2px dashed var(--accent);
+    text-align: center;
+    box-shadow: var(--shadow);
+  }
+  .overlay-box .drop-icon {
+    margin: 0 auto 12px;
+    width: 52px;
+    height: 52px;
+    background: var(--accent-soft);
+  }
+  .overlay-box strong {
+    display: block;
+    font-size: 18px;
+    margin-bottom: 4px;
+  }
+  .overlay-box span {
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+
+  /* Bottom toast */
+  #toast {
+    position: fixed;
+    left: 50%;
+    bottom: 64px;
+    transform: translateX(-50%) translateY(12px);
+    z-index: 900;
+    max-width: calc(100vw - 32px);
+    width: max-content;
+    padding: 10px 16px;
+    border-radius: 12px;
+    background: var(--text);
+    color: var(--bg);
+    font-size: 13.5px;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .18s ease, transform .18s ease;
+  }
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+    pointer-events: auto;
+  }
+  #toast.error {
+    background: var(--danger);
+    color: #fff;
+  }
+  #toast.success {
+    background: var(--ok);
+    color: #fff;
+  }
+
+  @media (max-width: 540px) {
+    .file-row {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 10px;
+      padding: 14px;
+    }
+    .file-actions {
+      justify-content: flex-end;
+      padding-top: 8px;
+      border-top: 1px solid var(--line);
+    }
+    .file-actions .btn {
+      flex: 1;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn, .usage-fill, .q-fill, #toast { transition: none; }
+  }
 </style>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit" async defer></script>
 </head>
 <body>
-<h1>파일 공유</h1>
-<form id="login" hidden>
-  <input id="password" type="password" placeholder="비밀번호" autocomplete="current-password" required>
-  <div id="turnstile"></div>
-  <button>로그인</button>
-</form>
-<main id="app" hidden>
-  <label id="drop">파일을 끌어다 놓거나 눌러서 선택 (파일당 1GB, 7일 보관)<input id="input" type="file" multiple hidden></label>
-  <p id="usage"></p>
-  <div id="progress" hidden><progress id="bar" max="1" value="0"></progress><p id="stats"></p></div>
-  <p id="empty" hidden>아직 올린 파일이 없습니다. 위 상자에 파일을 끌어다 놓으세요.</p>
-  <ul id="list"></ul>
-  <button id="logout">로그아웃</button>
-</main>
-<p id="msg" role="status"></p>
+  <header class="top">
+    <div class="wrap">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        </span>
+        <span>파일 공유</span>
+        <span class="brand-sub">files.ya100.shop</span>
+      </div>
+      <button id="logout" class="btn btn-ghost" type="button" hidden>로그아웃</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <section class="hero">
+      <div class="hero-row">
+        <div>
+          <h1>파일 공유</h1>
+          <p>최대 1GB · 링크로 전달 · 기간이 지나면 자동 삭제</p>
+        </div>
+      </div>
+      <div id="usage" class="usage-box" hidden>
+        <div class="usage-head">
+          <span class="usage-label">저장 공간</span>
+          <span id="usage-text" class="usage-num"></span>
+        </div>
+        <div class="usage-track" role="progressbar" id="usage-bar-role" aria-label="저장 공간 사용량" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="usage-fill" class="usage-fill"></div>
+        </div>
+      </div>
+    </section>
+
+    <div id="login-wrap" class="login-wrap" hidden>
+      <form id="login" class="card login-card">
+        <div class="login-head">
+          <div class="login-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          </div>
+          <div>
+            <h2>로그인</h2>
+            <p>비밀번호를 입력하고 사람 확인을 진행하세요.</p>
+          </div>
+        </div>
+        <label class="field-label" for="password">비밀번호</label>
+        <input id="password" class="input" type="password" placeholder="비밀번호 입력" autocomplete="current-password" required>
+        <div id="turnstile" class="turnstile-box"></div>
+        <button class="btn btn-primary login-submit" type="submit">로그인</button>
+      </form>
+    </div>
+
+    <main id="app" hidden>
+      <section class="card upload-card">
+        <label id="drop" tabindex="0">
+          <span class="drop-icon" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </span>
+          <span class="drop-title">끌어다 놓거나 눌러서 선택</span>
+          <span class="drop-sub">파일당 최대 1GB · 여러 파일도 순서대로 올라갑니다</span>
+          <input id="input" type="file" multiple hidden>
+        </label>
+        <div class="upload-options">
+          <span class="opt-label" id="days-label">보관 기간</span>
+          <div class="days-group" role="radiogroup" aria-labelledby="days-label">
+            <button type="button" class="day-btn" role="radio" aria-checked="false" data-days="1">1일</button>
+            <button type="button" class="day-btn" role="radio" aria-checked="false" data-days="3">3일</button>
+            <button type="button" class="day-btn" role="radio" aria-checked="true" data-days="7">7일</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="queue-wrap" class="card queue-card" hidden aria-label="업로드 대기열">
+        <div class="section-head">
+          <h2 class="section-title">업로드 대기열</h2>
+          <button id="queue-clear" class="btn btn-ghost btn-sm" type="button" hidden>닫기</button>
+        </div>
+        <ul id="queue" class="queue-list"></ul>
+      </section>
+
+      <section aria-label="올린 파일 목록">
+        <div class="section-head">
+          <h2 class="section-title">올린 파일 <span id="file-count"></span></h2>
+        </div>
+        <div id="empty" class="card empty-card" hidden>
+          <div class="empty-art" aria-hidden="true">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
+          </div>
+          <p class="empty-title">아직 올린 파일이 없습니다</p>
+          <p class="empty-desc">위의 영역에 파일을 끌어다 놓거나 눌러서 올려 보세요.</p>
+        </div>
+        <ul id="list" class="file-list"></ul>
+      </section>
+    </main>
+  </div>
+
+  <div id="drop-overlay" hidden aria-hidden="true">
+    <div class="overlay-box">
+      <div class="drop-icon" aria-hidden="true">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+      </div>
+      <strong>여기에 놓아서 업로드</strong>
+      <span>선택한 보관 기간으로 바로 올립니다</span>
+    </div>
+  </div>
+
+  <div id="toast" aria-hidden="true"></div>
+  <p id="msg" class="sr-only" role="status"></p>
+
 <script>
 const $ = (id) => document.getElementById(id);
-const show = (authed) => { $('login').hidden = authed; $('app').hidden = !authed; };
-const say = (text) => { $('msg').textContent = text; };
+
+let isAuthed = false;
+const show = (authed) => {
+  isAuthed = authed;
+  $('login-wrap').hidden = authed;
+  $('app').hidden = !authed;
+  $('logout').hidden = !authed;
+  if (!authed) $('usage').hidden = true;
+  else if ($('toast').dataset.kind === 'turnstile-config') say('');
+};
+
+let toastTimer = null;
+const say = (text, tone = 'info', kind = '') => {
+  $('msg').textContent = text;
+  const toast = $('toast');
+  clearTimeout(toastTimer);
+  if (!text) {
+    toast.className = '';
+    toast.textContent = '';
+    delete toast.dataset.kind;
+    return;
+  }
+  toast.textContent = text;
+  toast.dataset.kind = kind;
+  toast.className = `show ${tone === 'error' ? 'error' : tone === 'success' ? 'success' : ''}`;
+  toastTimer = setTimeout(() => {
+    toast.classList.remove('show');
+  }, tone === 'error' ? 4500 : 3200);
+};
 
 async function api(path, options = {}) {
   const res = await fetch(path, options);
@@ -53,45 +845,185 @@ async function api(path, options = {}) {
   return data;
 }
 const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body ?? {}) });
-const button = (text, onClick) => {
-  const b = document.createElement('button');
-  b.textContent = text;
-  b.onclick = () => Promise.resolve(onClick()).catch((e) => say(e.message));
-  return b;
-};
 
 const GiB = 1024 ** 3;
-const fmtSize = (b) => (b >= GiB ? `${(b / GiB).toFixed(2)} GB` : `${(b / 1048576).toFixed(1)} MB`);
+const fmtSize = (b) => (b >= GiB ? `${(b / GiB).toFixed(2)} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
 const fmtTime = (sec) => (sec >= 3600 ? `${Math.floor(sec / 3600)}시간 ${Math.round((sec % 3600) / 60)}분` : sec >= 60 ? `${Math.floor(sec / 60)}분 ${Math.round(sec % 60)}초` : `${Math.max(1, Math.round(sec))}초`);
+
+function fmtRemaining(expiresAt) {
+  const sec = expiresAt - Math.floor(Date.now() / 1000);
+  if (sec <= 0) return { text: '곧 만료', soon: true };
+  if (sec < 3600) return { text: '1시간 미만 남음', soon: true };
+  if (sec < 86400) return { text: `${Math.floor(sec / 3600)}시간 남음`, soon: true };
+  return { text: `${Math.round(sec / 86400)}일 남음`, soon: false };
+}
+
+const EXT_GROUPS = {
+  image: new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'ico', 'heic', 'heif', 'tif', 'tiff']),
+  video: new Set(['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'wmv', 'flv']),
+  audio: new Set(['mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'opus', 'wma']),
+  doc: new Set(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'hwp', 'hwpx', 'txt', 'md', 'csv', 'rtf', 'pages', 'numbers', 'key']),
+  archive: new Set(['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'zst']),
+};
+
+function fileTypeOf(name) {
+  const idx = name.lastIndexOf('.');
+  if (idx <= 0) return 'other';
+  const ext = name.slice(idx + 1).toLowerCase();
+  for (const [type, set] of Object.entries(EXT_GROUPS)) {
+    if (set.has(ext)) return type;
+  }
+  return 'other';
+}
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+function svgIcon(paths, size = 18) {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.innerHTML = paths;
+  return svg;
+}
+
+const TYPE_ICONS = {
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
+  video: '<rect x="2" y="4" width="15" height="16" rx="2"/><polygon points="22 7 17 11 17 13 22 17 22 7"/>',
+  audio: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+  archive: '<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>',
+  other: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
+};
+
+const ICON_COPY = '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>';
+const ICON_CHECK = '<polyline points="20 6 9 17 4 12"/>';
+const ICON_TRASH = '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>';
+
+function setBtnContent(btn, iconPaths, label) {
+  btn.replaceChildren(svgIcon(iconPaths, 15), document.createTextNode(label));
+}
 
 async function refresh() {
   const { files, used, limit } = await api('/api/files');
   show(true);
   if (limit) {
-    $('usage').replaceChildren(`저장 공간 ${fmtSize(used)} / ${fmtSize(limit)} 사용 중`);
-    const meter = document.createElement('meter');
-    Object.assign(meter, { min: 0, max: limit, value: used, high: limit * 0.8, optimum: 0 });
-    $('usage').append(meter);
+    const pct = Math.min(100, Math.round((used / limit) * 100));
+    $('usage').hidden = false;
+    $('usage-text').textContent = `${fmtSize(used)} / ${fmtSize(limit)} (${pct}%)`;
+    $('usage-bar-role').setAttribute('aria-valuenow', String(pct));
+    const fill = $('usage-fill');
+    fill.style.width = `${pct}%`;
+    fill.className = `usage-fill${pct >= 90 ? ' danger' : pct >= 75 ? ' warn' : ''}`;
+  } else {
+    $('usage').hidden = true;
   }
+
+  $('file-count').textContent = files.length ? `(${files.length})` : '';
   $('empty').hidden = files.length > 0;
+
   $('list').replaceChildren(...files.map((f) => {
     const li = document.createElement('li');
-    const a = document.createElement('a');
-    a.href = `/d/${f.id}`;
-    a.textContent = f.name;
-    const info = document.createElement('small');
-    info.textContent = `${fmtSize(f.size)} · ${new Date(f.expires_at * 1000).toLocaleString('ko-KR')} 만료`;
-    li.append(a, info,
-      button('링크 복사', async () => { await navigator.clipboard.writeText(a.href); say('링크를 복사했습니다.'); }),
-      ' ',
-      button('삭제', async () => {
-        if (!confirm(`${f.name} 파일을 삭제할까요?`)) return;
-        await api(`/api/files/${f.id}`, { method: 'DELETE' });
+    li.className = 'file-row';
+
+    const main = document.createElement('div');
+    main.className = 'file-main';
+
+    const iconWrap = document.createElement('div');
+    iconWrap.className = 'file-icon';
+    iconWrap.append(svgIcon(TYPE_ICONS[fileTypeOf(f.name)], 20));
+
+    const infoWrap = document.createElement('div');
+    infoWrap.className = 'file-info';
+
+    const link = document.createElement('a');
+    link.className = 'file-name';
+    link.href = `/d/${encodeURIComponent(f.id)}`;
+    link.textContent = f.name;
+
+    const meta = document.createElement('div');
+    meta.className = 'file-meta';
+
+    const sizeSpan = document.createElement('span');
+    sizeSpan.textContent = fmtSize(f.size);
+
+    const rem = fmtRemaining(f.expires_at);
+    const expSpan = document.createElement('span');
+    expSpan.textContent = `· ${rem.text}`;
+    expSpan.title = `${new Date(f.expires_at * 1000).toLocaleString('ko-KR')} 만료`;
+    if (rem.soon) expSpan.className = 'meta-soon';
+
+    meta.append(sizeSpan, expSpan);
+
+    if (typeof f.downloads === 'number') {
+      const dlSpan = document.createElement('span');
+      dlSpan.textContent = `· ${f.downloads}회 받음`;
+      meta.append(dlSpan);
+    }
+
+    infoWrap.append(link, meta);
+    main.append(iconWrap, infoWrap);
+
+    const actions = document.createElement('div');
+    actions.className = 'file-actions';
+
+    const copyBtn = document.createElement('button');
+    copyBtn.type = 'button';
+    copyBtn.className = 'btn btn-sm';
+    setBtnContent(copyBtn, ICON_COPY, '링크 복사');
+    let copyTimer = null;
+    copyBtn.onclick = async () => {
+      try {
+        const shareUrl = `${location.origin}/f/${encodeURIComponent(f.id)}`;
+        await navigator.clipboard.writeText(shareUrl);
+        clearTimeout(copyTimer);
+        copyBtn.classList.add('btn-copied');
+        setBtnContent(copyBtn, ICON_CHECK, '복사됨');
+        say('공유 링크를 복사했습니다.', 'success');
+        copyTimer = setTimeout(() => {
+          copyBtn.classList.remove('btn-copied');
+          setBtnContent(copyBtn, ICON_COPY, '링크 복사');
+        }, 1500);
+      } catch (e) {
+        say(e.message || '링크 복사에 실패했습니다.', 'error');
+      }
+    };
+
+    const delBtn = document.createElement('button');
+    delBtn.type = 'button';
+    delBtn.className = 'btn btn-sm btn-danger';
+    setBtnContent(delBtn, ICON_TRASH, '삭제');
+    delBtn.onclick = async () => {
+      if (!confirm(`${f.name} 파일을 삭제할까요?`)) return;
+      try {
+        await api(`/api/files/${encodeURIComponent(f.id)}`, { method: 'DELETE' });
+        say('파일을 삭제했습니다.', 'success');
         await refresh();
-      }));
+      } catch (e) {
+        say(e.message, 'error');
+      }
+    };
+
+    actions.append(copyBtn, delBtn);
+    li.append(main, actions);
     return li;
   }));
 }
+
+let retentionDays = 7;
+document.querySelectorAll('.day-btn').forEach((btn) => {
+  btn.onclick = () => {
+    retentionDays = Number(btn.dataset.days);
+    document.querySelectorAll('.day-btn').forEach((b) => {
+      b.setAttribute('aria-checked', String(b === btn));
+    });
+  };
+});
 
 // 같은 파일(이름·크기·수정시각)을 다시 고르면 이어서 올리도록 업로드 ID를 브라우저에 기억해 둔다
 const resumeKey = (file) => `upload:${file.name}:${file.size}:${file.lastModified}`;
@@ -101,7 +1033,27 @@ const memory = {
   del: (k) => { try { localStorage.removeItem(k); } catch {} },
 };
 
-async function uploadFile(file) {
+const PARALLEL = 4;
+
+// 조각 하나를 XHR로 올린다 (fetch는 업로드 진행률을 알려 주지 않음)
+function putPart(url, body, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('PUT', url);
+    xhr.upload.onprogress = (e) => onProgress(e.loaded);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      let error = `오류 (${xhr.status})`;
+      try { error = JSON.parse(xhr.responseText).error || error; } catch {}
+      if (xhr.status === 401) show(false);
+      reject(Object.assign(new Error(error), { status: xhr.status }));
+    };
+    xhr.onerror = () => reject(Object.assign(new Error('네트워크 오류'), { status: 0 }));
+    xhr.send(body);
+  });
+}
+
+async function uploadFile(file, days, onProgress) {
   const key = resumeKey(file);
   let id = memory.get(key);
   let partSize;
@@ -110,7 +1062,11 @@ async function uploadFile(file) {
   if (id) {
     try {
       const status = await api(`/api/uploads/${id}`);
-      if (status.ready) { memory.del(key); return; } // 이전에 이미 완료됨
+      if (status.ready) {
+        memory.del(key);
+        onProgress({ ratio: 1, doneBytes: file.size, speed: 0, left: 0, resuming: false });
+        return;
+      }
       partSize = status.partSize;
       done = new Set(status.uploaded);
     } catch (e) {
@@ -120,13 +1076,13 @@ async function uploadFile(file) {
     }
   }
   if (!id) {
-    ({ id, partSize } = await post('/api/uploads', { name: file.name, size: file.size }));
+    ({ id, partSize } = await post('/api/uploads', { name: file.name, size: file.size, days }));
     memory.set(key, id);
   }
 
   const total = Math.ceil(file.size / partSize);
   const sizeOf = (n) => (n === total ? file.size - partSize * (total - 1) : partSize);
-  if (done.size) say(`${file.name} 이어서 올리는 중… (${done.size}/${total} 조각은 이미 올라가 있음)`);
+  if (done.size) say(`${file.name} 이어서 올리는 중… (${done.size}/${total} 조각 완료)`);
 
   // 진행률: 이미 올라간 조각 + 진행 중인 조각의 전송량. 속도는 이번에 보낸 양으로만 계산
   const already = [...done].reduce((sum, n) => sum + sizeOf(n), 0);
@@ -135,13 +1091,17 @@ async function uploadFile(file) {
   const started = performance.now();
   const draw = () => {
     const now = [...inflight.values()].reduce((a, b) => a + b, 0);
-    const doneBytes = already + sent + now;
-    $('bar').value = doneBytes / file.size;
+    const doneBytes = Math.min(file.size, already + sent + now);
     const sec = (performance.now() - started) / 1000;
     const speed = (sent + now) / Math.max(sec, 0.001);
     const left = speed > 0 ? (file.size - doneBytes) / speed : 0;
-    $('stats').textContent = `${file.name} · ${Math.floor((doneBytes / file.size) * 100)}% · ${fmtSize(doneBytes)} / ${fmtSize(file.size)}`
-      + (sec > 1 && speed > 0 ? ` · ${fmtSize(speed)}/s · 남은 시간 약 ${fmtTime(left)}` : '');
+    onProgress({
+      ratio: file.size > 0 ? doneBytes / file.size : 0,
+      doneBytes,
+      speed: sec > 1 && speed > 0 ? speed : 0,
+      left: sec > 1 && speed > 0 ? left : 0,
+      resuming: done.size > 0,
+    });
   };
   draw();
 
@@ -180,55 +1140,125 @@ async function uploadFile(file) {
   }
 }
 
-const PARALLEL = 4;
+function createQueueRow(file) {
+  const li = document.createElement('li');
+  li.className = 'queue-item';
 
-// 조각 하나를 XHR로 올린다 (fetch는 업로드 진행률을 알려 주지 않음)
-function putPart(url, body, onProgress) {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('PUT', url);
-    xhr.upload.onprogress = (e) => onProgress(e.loaded);
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) return resolve();
-      let error = `오류 (${xhr.status})`;
-      try { error = JSON.parse(xhr.responseText).error || error; } catch {}
-      if (xhr.status === 401) show(false);
-      reject(Object.assign(new Error(error), { status: xhr.status }));
-    };
-    xhr.onerror = () => reject(Object.assign(new Error('네트워크 오류'), { status: 0 }));
-    xhr.send(body);
-  });
+  const top = document.createElement('div');
+  top.className = 'queue-top';
+
+  const name = document.createElement('span');
+  name.className = 'queue-name';
+  name.textContent = file.name;
+
+  const badge = document.createElement('span');
+  badge.className = 'q-badge';
+  badge.textContent = '대기';
+
+  top.append(name, badge);
+
+  const track = document.createElement('div');
+  track.className = 'q-track';
+  const fill = document.createElement('div');
+  fill.className = 'q-fill';
+  track.append(fill);
+
+  const meta = document.createElement('div');
+  meta.className = 'q-meta';
+  const leftInfo = document.createElement('span');
+  leftInfo.textContent = `0% · ${fmtSize(file.size)}`;
+  const rightInfo = document.createElement('span');
+  rightInfo.textContent = '대기 중';
+  meta.append(leftInfo, rightInfo);
+
+  li.append(top, track, meta);
+
+  return {
+    el: li,
+    setState(state, detail = {}) {
+      if (state === 'uploading') {
+        badge.className = 'q-badge uploading';
+        badge.textContent = '올리는 중';
+        const pct = Math.floor((detail.ratio || 0) * 100);
+        fill.className = 'q-fill';
+        fill.style.width = `${pct}%`;
+        meta.className = 'q-meta';
+        leftInfo.textContent = `${pct}% · ${fmtSize(detail.doneBytes || 0)} / ${fmtSize(file.size)}`;
+        rightInfo.textContent = detail.speed > 0
+          ? `${fmtSize(detail.speed)}/s · 남은 시간 약 ${fmtTime(detail.left)}`
+          : (detail.resuming ? '이어서 올리는 중…' : '준비 중…');
+      } else if (state === 'done') {
+        badge.className = 'q-badge done';
+        badge.textContent = '완료';
+        fill.className = 'q-fill done';
+        fill.style.width = '100%';
+        meta.className = 'q-meta';
+        leftInfo.textContent = `100% · ${fmtSize(file.size)}`;
+        rightInfo.textContent = '올리기 완료';
+      } else if (state === 'error') {
+        badge.className = 'q-badge error';
+        badge.textContent = '실패';
+        fill.className = 'q-fill error';
+        meta.className = 'q-meta error-text';
+        leftInfo.textContent = detail.message || '업로드 실패';
+        rightInfo.textContent = '';
+      }
+    },
+  };
 }
 
 let busy = false;
 async function upload(files) {
-  if (busy) return say('업로드가 진행 중입니다.');
+  if (!files.length) return;
+  if (busy) return say('업로드가 진행 중입니다.', 'error');
   busy = true;
-  $('progress').hidden = false;
+  const days = retentionDays;
+  const rows = files.map((file) => createQueueRow(file));
+  $('queue').replaceChildren(...rows.map((r) => r.el));
+  $('queue-wrap').hidden = false;
+  $('queue-clear').hidden = true;
+
   try {
-    for (const file of files) {
-      say(files.length > 1 ? `${files.indexOf(file) + 1}/${files.length}번째 파일 올리는 중…` : '');
-      $('bar').value = 0;
-      await uploadFile(file);
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const row = rows[i];
+      row.setState('uploading', { ratio: 0, doneBytes: 0, speed: 0, left: 0 });
+      try {
+        await uploadFile(file, days, (info) => row.setState('uploading', info));
+        row.setState('done');
+      } catch (e) {
+        row.setState('error', { message: e.message });
+        throw e;
+      }
     }
-    say('업로드 완료');
+    say('업로드 완료', 'success');
     await refresh();
   } catch (e) {
-    say(e.message);
+    say(e.message, 'error');
   } finally {
     busy = false;
-    $('progress').hidden = true;
+    $('queue-clear').hidden = false;
     $('input').value = '';
   }
 }
+
+$('queue-clear').onclick = () => {
+  if (busy) return;
+  $('queue-wrap').hidden = true;
+  $('queue').replaceChildren();
+};
 
 let turnstileWidget = null;
 let turnstileToken = '';
 window.onTurnstileLoad = async () => {
   const { siteKey } = await api('/api/config').catch(() => ({ siteKey: '' }));
-  if (!siteKey) return say('사람 확인(Turnstile) 설정이 비어 있습니다. 서버에 TURNSTILE_SITE_KEY를 설정하세요.');
+  if (!siteKey) {
+    if (!isAuthed) say('사람 확인(Turnstile) 설정이 비어 있습니다. 서버에 TURNSTILE_SITE_KEY를 설정하세요.', 'error', 'turnstile-config');
+    return;
+  }
   turnstileWidget = turnstile.render('#turnstile', {
     sitekey: siteKey,
+    theme: 'auto',
     callback: (token) => { turnstileToken = token; },
     'expired-callback': () => { turnstileToken = ''; },
     'error-callback': () => { turnstileToken = ''; },
@@ -243,17 +1273,68 @@ $('login').onsubmit = async (e) => {
     say('');
     await refresh();
   } catch (err) {
-    say(err.message);
+    say(err.message, 'error');
   } finally {
     if (turnstileWidget !== null) turnstile.reset(turnstileWidget);
     turnstileToken = '';
   }
 };
-$('logout').onclick = async () => { await post('/api/logout'); $('list').replaceChildren(); show(false); say(''); };
+
+$('logout').onclick = async () => {
+  await post('/api/logout');
+  $('list').replaceChildren();
+  $('queue').replaceChildren();
+  $('queue-wrap').hidden = true;
+  show(false);
+  say('');
+};
+
 $('input').onchange = (e) => upload([...e.target.files]);
+$('drop').onkeydown = (e) => {
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    $('input').click();
+  }
+};
 $('drop').ondragover = (e) => { e.preventDefault(); $('drop').classList.add('over'); };
 $('drop').ondragleave = () => $('drop').classList.remove('over');
-$('drop').ondrop = (e) => { e.preventDefault(); $('drop').classList.remove('over'); upload([...e.dataTransfer.files]); };
+$('drop').ondrop = (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  dragDepth = 0;
+  $('drop-overlay').hidden = true;
+  $('drop').classList.remove('over');
+  upload([...e.dataTransfer.files]);
+};
+
+// 창 어디에 파일을 끌어와도 전체 화면 드롭 오버레이 표시
+let dragDepth = 0;
+const hasFiles = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+window.addEventListener('dragenter', (e) => {
+  if ($('app').hidden || !hasFiles(e)) return;
+  dragDepth++;
+  $('drop-overlay').hidden = false;
+});
+window.addEventListener('dragover', (e) => {
+  if ($('app').hidden || !hasFiles(e)) return;
+  e.preventDefault();
+});
+window.addEventListener('dragleave', () => {
+  if (dragDepth === 0) return;
+  dragDepth = Math.max(0, dragDepth - 1);
+  if (dragDepth === 0) $('drop-overlay').hidden = true;
+});
+window.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  $('drop-overlay').hidden = true;
+  $('drop').classList.remove('over');
+  if (!$('app').hidden && e.dataTransfer?.files?.length) {
+    upload([...e.dataTransfer.files]);
+  }
+});
+
 refresh().catch(() => show(false));
 </script>
 <!-- ya100 시작 페이지로 돌아가는 링크 (ya100-lab docs/MODULE-GUIDE.md) -->

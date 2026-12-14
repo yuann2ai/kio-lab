@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>파일 받기 — ya100</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #fff;
+    --text: #15181e;
+    --muted: #5d6573;
+    --line: #e3e6eb;
+    --accent: #2f6df6;
+    --accent-soft: #e8efff;
+    --warn: #c26a00;
+    --warn-soft: #fff4e5;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px rgba(16, 24, 40, .06);
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115;
+      --surface: #171a21;
+      --text: #eceef2;
+      --muted: #9aa2b1;
+      --line: #262b35;
+      --accent: #6b97ff;
+      --accent-soft: #1c2640;
+      --warn: #f0a84b;
+      --warn-soft: #2e2213;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .35);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    line-height: 1.55;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  [hidden] { display: none !important; }
+
+  .top {
+    border-bottom: 1px solid var(--line);
+    background: var(--surface);
+  }
+  .top-inner {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 0 16px;
+    height: 56px;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-weight: 700;
+    font-size: 15px;
+    letter-spacing: -.01em;
+  }
+  .brand-mark {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: var(--accent);
+    color: #fff;
+    flex-shrink: 0;
+  }
+  .brand-sub {
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 13px;
+  }
+
+  .stage {
+    flex: 1;
+    display: grid;
+    place-items: center;
+    padding: 28px 16px 84px;
+  }
+  .card {
+    width: 100%;
+    max-width: 440px;
+    padding: 32px 24px 28px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    box-shadow: var(--shadow);
+    text-align: center;
+  }
+
+  .file-badge {
+    width: 64px;
+    height: 64px;
+    margin: 0 auto 18px;
+    border-radius: 16px;
+    display: grid;
+    place-items: center;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .file-badge.muted {
+    background: var(--bg);
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+
+  .file-title {
+    margin: 0 0 10px;
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -.01em;
+    line-height: 1.35;
+  }
+
+  .meta-row {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    margin-bottom: 24px;
+    font-size: 14px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .pill-soon {
+    padding: 2px 9px;
+    border-radius: 999px;
+    background: var(--warn-soft);
+    color: var(--warn);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+
+  .download-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 13px 18px;
+    border-radius: 12px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: filter .15s ease, transform .1s ease;
+  }
+  .download-btn:hover { filter: brightness(1.06); }
+  .download-btn:active { transform: scale(.99); }
+  .download-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .state-desc {
+    margin: 6px 0 0;
+    font-size: 14px;
+    color: var(--muted);
+  }
+
+  .spinner {
+    width: 28px;
+    height: 28px;
+    border: 3px solid var(--line);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) {
+    .spinner { animation: none; }
+    .download-btn { transition: none; }
+  }
+</style>
+</head>
+<body>
+  <header class="top">
+    <div class="top-inner">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      </span>
+      <span>파일 공유</span>
+      <span class="brand-sub">files.ya100.shop</span>
+    </div>
+  </header>
+
+  <main class="stage">
+    <section id="loading" class="card" aria-live="polite">
+      <div class="file-badge muted" aria-hidden="true">
+        <div class="spinner"></div>
+      </div>
+      <h1 class="file-title">파일 정보를 불러오는 중…</h1>
+      <p class="state-desc">잠시만 기다려 주세요.</p>
+    </section>
+
+    <section id="ready" class="card" hidden>
+      <div id="file-icon" class="file-badge" aria-hidden="true"></div>
+      <h1 id="file-name" class="file-title"></h1>
+      <div class="meta-row">
+        <span id="file-size"></span>
+        <span aria-hidden="true">·</span>
+        <span id="file-expire"></span>
+      </div>
+      <a id="download-link" class="download-btn" href="#">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>내려받기</span>
+      </a>
+    </section>
+
+    <section id="not-found" class="card" hidden>
+      <div class="file-badge muted" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9.5" y1="12.5" x2="14.5" y2="17.5"/><line x1="14.5" y1="12.5" x2="9.5" y2="17.5"/></svg>
+      </div>
+      <h1 class="file-title">링크가 만료되었거나 없는 파일입니다</h1>
+      <p class="state-desc">보관 기간이 지났거나 삭제된 파일일 수 있습니다.</p>
+    </section>
+  </main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+const GiB = 1024 ** 3;
+const fmtSize = (b) => (b >= GiB ? `${(b / GiB).toFixed(2)} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
+
+function fmtDeleteIn(expiresAt) {
+  const sec = expiresAt - Math.floor(Date.now() / 1000);
+  if (sec <= 0) return { text: '곧 삭제', soon: true };
+  if (sec < 3600) return { text: '1시간 미만 후 삭제', soon: true };
+  if (sec < 86400) return { text: `${Math.floor(sec / 3600)}시간 후 삭제`, soon: true };
+  return { text: `${Math.round(sec / 86400)}일 후 삭제`, soon: false };
+}
+
+const EXT_GROUPS = {
+  image: new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'ico', 'heic', 'heif', 'tif', 'tiff']),
+  video: new Set(['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'wmv', 'flv']),
+  audio: new Set(['mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'opus', 'wma']),
+  doc: new Set(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'hwp', 'hwpx', 'txt', 'md', 'csv', 'rtf', 'pages', 'numbers', 'key']),
+  archive: new Set(['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'zst']),
+};
+
+function fileTypeOf(name) {
+  const idx = name.lastIndexOf('.');
+  if (idx <= 0) return 'other';
+  const ext = name.slice(idx + 1).toLowerCase();
+  for (const [type, set] of Object.entries(EXT_GROUPS)) {
+    if (set.has(ext)) return type;
+  }
+  return 'other';
+}
+
+const TYPE_ICONS = {
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
+  video: '<rect x="2" y="4" width="15" height="16" rx="2"/><polygon points="22 7 17 11 17 13 22 17 22 7"/>',
+  audio: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
+  doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
+  archive: '<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>',
+  other: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
+};
+
+function renderIcon(name) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('width', '28');
+  svg.setAttribute('height', '28');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '2');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('stroke-linejoin', 'round');
+  svg.innerHTML = TYPE_ICONS[fileTypeOf(name)];
+  return svg;
+}
+
+function showState(id) {
+  $('loading').hidden = id !== 'loading';
+  $('ready').hidden = id !== 'ready';
+  $('not-found').hidden = id !== 'not-found';
+}
+
+async function init() {
+  const parts = location.pathname.split('/').filter(Boolean);
+  const id = parts.length ? decodeURIComponent(parts[parts.length - 1]) : '';
+  if (!id) {
+    showState('not-found');
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/public/${encodeURIComponent(id)}`);
+    if (!res.ok) {
+      showState('not-found');
+      return;
+    }
+    const data = await res.json();
+    if (!data || !data.name) {
+      showState('not-found');
+      return;
+    }
+
+    document.title = `${data.name} — 파일 공유`;
+    $('file-icon').replaceChildren(renderIcon(data.name));
+    $('file-name').textContent = data.name;
+    $('file-size').textContent = fmtSize(data.size);
+    const exp = fmtDeleteIn(data.expires_at);
+    $('file-expire').textContent = exp.text;
+    $('file-expire').title = `${new Date(data.expires_at * 1000).toLocaleString('ko-KR')} 만료`;
+    if (exp.soon) $('file-expire').className = 'pill-soon';
+    $('download-link').href = `/d/${encodeURIComponent(id)}`;
+    showState('ready');
+  } catch {
+    showState('not-found');
+  }
+}
+
+init();
+</script>
+<script src="https://ya100.shop/_shared/home.js" defer></script>
+</body>
+</html>
