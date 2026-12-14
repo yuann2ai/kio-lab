@@ -6,170 +6,8 @@
 <meta name="robots" content="noindex">
 <meta name="color-scheme" content="light dark">
 <title>파일 공유 — ya100</title>
+<link rel="stylesheet" href="/shared.css">
 <style>
-  :root {
-    --bg: #f6f7f9;
-    --surface: #fff;
-    --text: #15181e;
-    --muted: #5d6573;
-    --line: #e3e6eb;
-    --accent: #2f6df6;
-    --accent-soft: #e8efff;
-    --warn: #c26a00;
-    --warn-soft: #fff4e5;
-    --danger: #d1242f;
-    --danger-soft: #ffebe9;
-    --ok: #1a7f37;
-    --ok-soft: #dafbe1;
-    --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 4px 16px rgba(16, 24, 40, .06);
-    color-scheme: light dark;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #0f1115;
-      --surface: #171a21;
-      --text: #eceef2;
-      --muted: #9aa2b1;
-      --line: #262b35;
-      --accent: #6b97ff;
-      --accent-soft: #1c2640;
-      --warn: #f0a84b;
-      --warn-soft: #2e2213;
-      --danger: #f87171;
-      --danger-soft: #31191d;
-      --ok: #4ade80;
-      --ok-soft: #142b1d;
-      --shadow: 0 1px 2px rgba(0, 0, 0, .35);
-    }
-  }
-
-  * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body {
-    margin: 0;
-    min-height: 100vh;
-    background: var(--bg);
-    color: var(--text);
-    font-family: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
-    line-height: 1.55;
-    word-break: keep-all;
-    overflow-wrap: anywhere;
-    padding-bottom: 84px;
-  }
-  a { color: inherit; }
-  button, input { font: inherit; color: inherit; }
-  [hidden] { display: none !important; }
-
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  .wrap {
-    max-width: 720px;
-    margin: 0 auto;
-    padding: 0 16px;
-  }
-
-  .top {
-    border-bottom: 1px solid var(--line);
-    background: var(--surface);
-  }
-  .top .wrap {
-    height: 56px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 9px;
-    font-weight: 700;
-    font-size: 15px;
-    letter-spacing: -.01em;
-    min-width: 0;
-  }
-  .brand-mark {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    display: grid;
-    place-items: center;
-    background: var(--accent);
-    color: #fff;
-    flex-shrink: 0;
-  }
-  .brand-sub {
-    color: var(--muted);
-    font-weight: 500;
-    font-size: 13px;
-  }
-
-  .btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 8px 14px;
-    border-radius: 10px;
-    border: 1px solid var(--line);
-    background: var(--surface);
-    color: var(--text);
-    font-size: 14px;
-    font-weight: 600;
-    cursor: pointer;
-    white-space: nowrap;
-    transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .1s ease;
-  }
-  .btn:hover:not(:disabled) {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-  .btn:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-  .btn:active:not(:disabled) { transform: scale(.98); }
-  .btn:disabled { opacity: .6; cursor: not-allowed; }
-  .btn-primary {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
-  }
-  .btn-primary:hover:not(:disabled) {
-    filter: brightness(1.06);
-    color: #fff;
-  }
-  .btn-ghost {
-    padding: 6px 11px;
-    font-size: 13px;
-    color: var(--muted);
-  }
-  .btn-sm {
-    padding: 6px 10px;
-    font-size: 13px;
-    border-radius: 8px;
-  }
-  .btn-danger:hover:not(:disabled) {
-    border-color: var(--danger);
-    color: var(--danger);
-    background: var(--danger-soft);
-  }
-  .btn-copied {
-    border-color: var(--ok);
-    color: var(--ok);
-    background: var(--ok-soft);
-  }
-
   .hero {
     padding: 28px 0 20px;
   }
@@ -226,13 +64,6 @@
   }
   .usage-fill.warn { background: var(--warn); }
   .usage-fill.danger { background: var(--danger); }
-
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    box-shadow: var(--shadow);
-  }
 
   /* Login */
   .login-wrap {
@@ -318,7 +149,7 @@
     gap: 8px;
     border: 2px dashed var(--line);
     border-radius: 12px;
-    padding: 34px 16px;
+    padding: 30px 16px;
     text-align: center;
     cursor: pointer;
     background: var(--bg);
@@ -347,6 +178,14 @@
   .drop-sub {
     font-size: 13px;
     color: var(--muted);
+  }
+  .drop-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 6px;
   }
 
   .upload-options {
@@ -410,6 +249,16 @@
   .queue-card {
     padding: 14px 16px;
     margin-bottom: 18px;
+  }
+  .queue-summary {
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    border-radius: 10px;
+    background: var(--bg);
+    border: 1px solid var(--line);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
   .queue-list {
     list-style: none;
@@ -498,8 +347,12 @@
     font-variant-numeric: tabular-nums;
   }
   .q-meta.error-text { color: var(--danger); }
+  .q-retry {
+    padding: 3px 9px;
+    font-size: 12px;
+  }
 
-  /* File list */
+  /* File & collection list */
   .file-list {
     list-style: none;
     margin: 0;
@@ -560,10 +413,6 @@
     font-size: 12.5px;
     color: var(--muted);
     font-variant-numeric: tabular-nums;
-  }
-  .meta-soon {
-    color: var(--warn);
-    font-weight: 600;
   }
   .file-actions {
     display: flex;
@@ -639,40 +488,6 @@
     color: var(--muted);
   }
 
-  /* Bottom toast */
-  #toast {
-    position: fixed;
-    left: 50%;
-    bottom: 64px;
-    transform: translateX(-50%) translateY(12px);
-    z-index: 900;
-    max-width: calc(100vw - 32px);
-    width: max-content;
-    padding: 10px 16px;
-    border-radius: 12px;
-    background: var(--text);
-    color: var(--bg);
-    font-size: 13.5px;
-    font-weight: 600;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, .22);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity .18s ease, transform .18s ease;
-  }
-  #toast.show {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-    pointer-events: auto;
-  }
-  #toast.error {
-    background: var(--danger);
-    color: #fff;
-  }
-  #toast.success {
-    background: var(--ok);
-    color: #fff;
-  }
-
   @media (max-width: 540px) {
     .file-row {
       flex-direction: column;
@@ -690,7 +505,7 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .btn, .usage-fill, .q-fill, #toast { transition: none; }
+    .usage-fill, .q-fill { transition: none; }
   }
 </style>
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad&render=explicit" async defer></script>
@@ -714,7 +529,7 @@
       <div class="hero-row">
         <div>
           <h1>파일 공유</h1>
-          <p>최대 1GB · 링크로 전달 · 기간이 지나면 자동 삭제</p>
+          <p>최대 1GB · 파일과 폴더를 링크로 전달 · 기간이 지나면 자동 삭제</p>
         </div>
       </div>
       <div id="usage" class="usage-box" hidden>
@@ -748,14 +563,19 @@
 
     <main id="app" hidden>
       <section class="card upload-card">
-        <label id="drop" tabindex="0">
+        <div id="drop" tabindex="0" role="region" aria-label="파일 및 폴더 업로드 영역">
           <span class="drop-icon" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           </span>
-          <span class="drop-title">끌어다 놓거나 눌러서 선택</span>
-          <span class="drop-sub">파일당 최대 1GB · 여러 파일도 순서대로 올라갑니다</span>
-          <input id="input" type="file" multiple hidden>
-        </label>
+          <span class="drop-title">파일이나 폴더를 끌어다 놓으세요</span>
+          <span class="drop-sub">파일당 최대 1GB · Ctrl+V로 클립보드 이미지나 파일 붙여넣기 가능</span>
+          <div class="drop-actions">
+            <button id="pick-files" class="btn btn-sm btn-primary" type="button">파일 선택</button>
+            <button id="pick-dir" class="btn btn-sm" type="button">폴더 선택</button>
+          </div>
+          <input id="input-files" type="file" multiple hidden>
+          <input id="input-dir" type="file" webkitdirectory directory multiple hidden>
+        </div>
         <div class="upload-options">
           <span class="opt-label" id="days-label">보관 기간</span>
           <div class="days-group" role="radiogroup" aria-labelledby="days-label">
@@ -771,23 +591,31 @@
           <h2 class="section-title">업로드 대기열</h2>
           <button id="queue-clear" class="btn btn-ghost btn-sm" type="button" hidden>닫기</button>
         </div>
+        <div id="queue-summary" class="queue-summary" hidden></div>
         <ul id="queue" class="queue-list"></ul>
       </section>
 
       <section aria-label="올린 파일 목록">
         <div class="section-head">
-          <h2 class="section-title">올린 파일 <span id="file-count"></span></h2>
+          <h2 class="section-title">올린 항목 <span id="file-count"></span></h2>
         </div>
         <div id="empty" class="card empty-card" hidden>
           <div class="empty-art" aria-hidden="true">
             <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="9" y1="14" x2="15" y2="14"/></svg>
           </div>
-          <p class="empty-title">아직 올린 파일이 없습니다</p>
-          <p class="empty-desc">위의 영역에 파일을 끌어다 놓거나 눌러서 올려 보세요.</p>
+          <p class="empty-title">아직 올린 파일이나 컬렉션이 없습니다</p>
+          <p class="empty-desc">위의 영역에 파일이나 폴더를 끌어다 놓거나 선택해 올려 보세요.</p>
         </div>
         <ul id="list" class="file-list"></ul>
       </section>
     </main>
+
+    <footer class="site-footer">
+      <a class="status-link" href="https://status.ya100.shop" target="_blank" rel="noopener noreferrer">
+        <span class="status-dot" aria-hidden="true"></span>
+        <span>서비스 상태</span>
+      </a>
+    </footer>
   </div>
 
   <div id="drop-overlay" hidden aria-hidden="true">
@@ -803,8 +631,24 @@
   <div id="toast" aria-hidden="true"></div>
   <p id="msg" class="sr-only" role="status"></p>
 
+<script src="/shared.js"></script>
 <script>
-const $ = (id) => document.getElementById(id);
+const {
+  $,
+  fmtSize,
+  fmtTime,
+  fmtRemaining,
+  fileTypeOf,
+  svgIcon,
+  setBtnContent,
+  say,
+  TYPE_ICONS,
+  ICON_COPY,
+  ICON_CHECK,
+  ICON_TRASH,
+  ICON_FOLDER,
+  ICON_RETRY,
+} = window.YA100;
 
 let isAuthed = false;
 const show = (authed) => {
@@ -816,25 +660,6 @@ const show = (authed) => {
   else if ($('toast').dataset.kind === 'turnstile-config') say('');
 };
 
-let toastTimer = null;
-const say = (text, tone = 'info', kind = '') => {
-  $('msg').textContent = text;
-  const toast = $('toast');
-  clearTimeout(toastTimer);
-  if (!text) {
-    toast.className = '';
-    toast.textContent = '';
-    delete toast.dataset.kind;
-    return;
-  }
-  toast.textContent = text;
-  toast.dataset.kind = kind;
-  toast.className = `show ${tone === 'error' ? 'error' : tone === 'success' ? 'success' : ''}`;
-  toastTimer = setTimeout(() => {
-    toast.classList.remove('show');
-  }, tone === 'error' ? 4500 : 3200);
-};
-
 async function api(path, options = {}) {
   const res = await fetch(path, options);
   const data = await res.json().catch(() => ({}));
@@ -844,73 +669,105 @@ async function api(path, options = {}) {
   }
   return data;
 }
-const post = (path, body) => api(path, { method: 'POST', body: JSON.stringify(body ?? {}) });
+const post = (path, body) =>
+  api(path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body ?? {}),
+  });
 
-const GiB = 1024 ** 3;
-const fmtSize = (b) => (b >= GiB ? `${(b / GiB).toFixed(2)} GB` : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`);
-const fmtTime = (sec) => (sec >= 3600 ? `${Math.floor(sec / 3600)}시간 ${Math.round((sec % 3600) / 60)}분` : sec >= 60 ? `${Math.floor(sec / 60)}분 ${Math.round(sec % 60)}초` : `${Math.max(1, Math.round(sec))}초`);
-
-function fmtRemaining(expiresAt) {
-  const sec = expiresAt - Math.floor(Date.now() / 1000);
-  if (sec <= 0) return { text: '곧 만료', soon: true };
-  if (sec < 3600) return { text: '1시간 미만 남음', soon: true };
-  if (sec < 86400) return { text: `${Math.floor(sec / 3600)}시간 남음`, soon: true };
-  return { text: `${Math.round(sec / 86400)}일 남음`, soon: false };
+function makeCopyAction(copyBtn, shareUrl) {
+  let copyTimer = null;
+  copyBtn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      clearTimeout(copyTimer);
+      copyBtn.classList.add('btn-copied');
+      setBtnContent(copyBtn, ICON_CHECK, '복사됨');
+      say('공유 링크를 복사했습니다.', 'success');
+      copyTimer = setTimeout(() => {
+        copyBtn.classList.remove('btn-copied');
+        setBtnContent(copyBtn, ICON_COPY, '링크 복사');
+      }, 1500);
+    } catch (e) {
+      say(e.message || '링크 복사에 실패했습니다.', 'error');
+    }
+  };
 }
 
-const EXT_GROUPS = {
-  image: new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'avif', 'bmp', 'ico', 'heic', 'heif', 'tif', 'tiff']),
-  video: new Set(['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'wmv', 'flv']),
-  audio: new Set(['mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'opus', 'wma']),
-  doc: new Set(['pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'hwp', 'hwpx', 'txt', 'md', 'csv', 'rtf', 'pages', 'numbers', 'key']),
-  archive: new Set(['zip', 'tar', 'gz', 'tgz', 'bz2', 'xz', '7z', 'rar', 'zst']),
-};
+function buildItemCard({ iconPaths, titleText, href, metaLeft, expiresAt, downloads, shareUrl, deleteConfirm, deleteEndpoint, deleteSuccessMsg }) {
+  const li = document.createElement('li');
+  li.className = 'file-row';
 
-function fileTypeOf(name) {
-  const idx = name.lastIndexOf('.');
-  if (idx <= 0) return 'other';
-  const ext = name.slice(idx + 1).toLowerCase();
-  for (const [type, set] of Object.entries(EXT_GROUPS)) {
-    if (set.has(ext)) return type;
+  const main = document.createElement('div');
+  main.className = 'file-main';
+
+  const iconWrap = document.createElement('div');
+  iconWrap.className = 'file-icon';
+  iconWrap.append(svgIcon(iconPaths, 20));
+
+  const infoWrap = document.createElement('div');
+  infoWrap.className = 'file-info';
+
+  const link = document.createElement('a');
+  link.className = 'file-name';
+  link.href = href;
+  link.textContent = titleText;
+
+  const meta = document.createElement('div');
+  meta.className = 'file-meta';
+
+  const leftSpan = document.createElement('span');
+  leftSpan.textContent = metaLeft;
+
+  const rem = fmtRemaining(expiresAt);
+  const expSpan = document.createElement('span');
+  expSpan.textContent = `· ${rem.text}`;
+  expSpan.title = `${new Date(expiresAt * 1000).toLocaleString('ko-KR')} 만료`;
+  if (rem.soon) expSpan.className = 'meta-soon';
+
+  meta.append(leftSpan, expSpan);
+
+  if (typeof downloads === 'number') {
+    const dlSpan = document.createElement('span');
+    dlSpan.textContent = `· ${downloads}회 받음`;
+    meta.append(dlSpan);
   }
-  return 'other';
-}
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-function svgIcon(paths, size = 18) {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('width', String(size));
-  svg.setAttribute('height', String(size));
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.innerHTML = paths;
-  return svg;
-}
+  infoWrap.append(link, meta);
+  main.append(iconWrap, infoWrap);
 
-const TYPE_ICONS = {
-  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
-  video: '<rect x="2" y="4" width="15" height="16" rx="2"/><polygon points="22 7 17 11 17 13 22 17 22 7"/>',
-  audio: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>',
-  doc: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>',
-  archive: '<path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/>',
-  other: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>',
-};
+  const actions = document.createElement('div');
+  actions.className = 'file-actions';
 
-const ICON_COPY = '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>';
-const ICON_CHECK = '<polyline points="20 6 9 17 4 12"/>';
-const ICON_TRASH = '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>';
+  const copyBtn = document.createElement('button');
+  copyBtn.type = 'button';
+  copyBtn.className = 'btn btn-sm';
+  setBtnContent(copyBtn, ICON_COPY, '링크 복사');
+  makeCopyAction(copyBtn, shareUrl);
 
-function setBtnContent(btn, iconPaths, label) {
-  btn.replaceChildren(svgIcon(iconPaths, 15), document.createTextNode(label));
+  const delBtn = document.createElement('button');
+  delBtn.type = 'button';
+  delBtn.className = 'btn btn-sm btn-danger';
+  setBtnContent(delBtn, ICON_TRASH, '삭제');
+  delBtn.onclick = async () => {
+    if (!confirm(deleteConfirm)) return;
+    try {
+      await api(deleteEndpoint, { method: 'DELETE' });
+      say(deleteSuccessMsg, 'success');
+      await refresh();
+    } catch (e) {
+      say(e.message, 'error');
+    }
+  };
+
+  actions.append(copyBtn, delBtn);
+  li.append(main, actions);
+  return li;
 }
 
 async function refresh() {
-  const { files, used, limit } = await api('/api/files');
+  const { files = [], collections = [], used, limit } = await api('/api/files');
   show(true);
   if (limit) {
     const pct = Math.min(100, Math.round((used / limit) * 100));
@@ -924,95 +781,46 @@ async function refresh() {
     $('usage').hidden = true;
   }
 
-  $('file-count').textContent = files.length ? `(${files.length})` : '';
-  $('empty').hidden = files.length > 0;
+  const combined = [
+    ...files.map((f) => ({ kind: 'file', created_at: f.created_at || 0, data: f })),
+    ...collections.map((c) => ({ kind: 'collection', created_at: c.created_at || 0, data: c })),
+  ].sort((a, b) => b.created_at - a.created_at);
 
-  $('list').replaceChildren(...files.map((f) => {
-    const li = document.createElement('li');
-    li.className = 'file-row';
+  $('file-count').textContent = combined.length ? `(${combined.length})` : '';
+  $('empty').hidden = combined.length > 0;
 
-    const main = document.createElement('div');
-    main.className = 'file-main';
-
-    const iconWrap = document.createElement('div');
-    iconWrap.className = 'file-icon';
-    iconWrap.append(svgIcon(TYPE_ICONS[fileTypeOf(f.name)], 20));
-
-    const infoWrap = document.createElement('div');
-    infoWrap.className = 'file-info';
-
-    const link = document.createElement('a');
-    link.className = 'file-name';
-    link.href = `/d/${encodeURIComponent(f.id)}`;
-    link.textContent = f.name;
-
-    const meta = document.createElement('div');
-    meta.className = 'file-meta';
-
-    const sizeSpan = document.createElement('span');
-    sizeSpan.textContent = fmtSize(f.size);
-
-    const rem = fmtRemaining(f.expires_at);
-    const expSpan = document.createElement('span');
-    expSpan.textContent = `· ${rem.text}`;
-    expSpan.title = `${new Date(f.expires_at * 1000).toLocaleString('ko-KR')} 만료`;
-    if (rem.soon) expSpan.className = 'meta-soon';
-
-    meta.append(sizeSpan, expSpan);
-
-    if (typeof f.downloads === 'number') {
-      const dlSpan = document.createElement('span');
-      dlSpan.textContent = `· ${f.downloads}회 받음`;
-      meta.append(dlSpan);
-    }
-
-    infoWrap.append(link, meta);
-    main.append(iconWrap, infoWrap);
-
-    const actions = document.createElement('div');
-    actions.className = 'file-actions';
-
-    const copyBtn = document.createElement('button');
-    copyBtn.type = 'button';
-    copyBtn.className = 'btn btn-sm';
-    setBtnContent(copyBtn, ICON_COPY, '링크 복사');
-    let copyTimer = null;
-    copyBtn.onclick = async () => {
-      try {
-        const shareUrl = `${location.origin}/f/${encodeURIComponent(f.id)}`;
-        await navigator.clipboard.writeText(shareUrl);
-        clearTimeout(copyTimer);
-        copyBtn.classList.add('btn-copied');
-        setBtnContent(copyBtn, ICON_CHECK, '복사됨');
-        say('공유 링크를 복사했습니다.', 'success');
-        copyTimer = setTimeout(() => {
-          copyBtn.classList.remove('btn-copied');
-          setBtnContent(copyBtn, ICON_COPY, '링크 복사');
-        }, 1500);
-      } catch (e) {
-        say(e.message || '링크 복사에 실패했습니다.', 'error');
+  $('list').replaceChildren(
+    ...combined.map((entry) => {
+      if (entry.kind === 'collection') {
+        const c = entry.data;
+        return buildItemCard({
+          iconPaths: ICON_FOLDER,
+          titleText: c.title,
+          href: `/c/${encodeURIComponent(c.id)}`,
+          metaLeft: `파일 ${c.count}개 · ${fmtSize(c.size)}`,
+          expiresAt: c.expires_at,
+          downloads: c.downloads,
+          shareUrl: `${location.origin}/c/${encodeURIComponent(c.id)}`,
+          deleteConfirm: `${c.title} 컬렉션을 삭제할까요?`,
+          deleteEndpoint: `/api/collections/${encodeURIComponent(c.id)}`,
+          deleteSuccessMsg: '컬렉션을 삭제했습니다.',
+        });
       }
-    };
-
-    const delBtn = document.createElement('button');
-    delBtn.type = 'button';
-    delBtn.className = 'btn btn-sm btn-danger';
-    setBtnContent(delBtn, ICON_TRASH, '삭제');
-    delBtn.onclick = async () => {
-      if (!confirm(`${f.name} 파일을 삭제할까요?`)) return;
-      try {
-        await api(`/api/files/${encodeURIComponent(f.id)}`, { method: 'DELETE' });
-        say('파일을 삭제했습니다.', 'success');
-        await refresh();
-      } catch (e) {
-        say(e.message, 'error');
-      }
-    };
-
-    actions.append(copyBtn, delBtn);
-    li.append(main, actions);
-    return li;
-  }));
+      const f = entry.data;
+      return buildItemCard({
+        iconPaths: TYPE_ICONS[fileTypeOf(f.name)],
+        titleText: f.name,
+        href: `/d/${encodeURIComponent(f.id)}`,
+        metaLeft: fmtSize(f.size),
+        expiresAt: f.expires_at,
+        downloads: f.downloads,
+        shareUrl: `${location.origin}/f/${encodeURIComponent(f.id)}`,
+        deleteConfirm: `${f.name} 파일을 삭제할까요?`,
+        deleteEndpoint: `/api/files/${encodeURIComponent(f.id)}`,
+        deleteSuccessMsg: '파일을 삭제했습니다.',
+      });
+    })
+  );
 }
 
 let retentionDays = 7;
@@ -1025,7 +833,7 @@ document.querySelectorAll('.day-btn').forEach((btn) => {
   };
 });
 
-// 같은 파일(이름·크기·수정시각)을 다시 고르면 이어서 올리도록 업로드 ID를 브라우저에 기억해 둔다
+// 같은 파일(이름·크기·수정시각)을 다시 고르면 이어서 올리도록 업로드 ID를 브라우저에 기억해 둔다 (단일 파일 전용)
 const resumeKey = (file) => `upload:${file.name}:${file.size}:${file.lastModified}`;
 const memory = {
   get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -1034,6 +842,8 @@ const memory = {
 };
 
 const PARALLEL = 4;
+const FILE_CONCURRENCY = 3;
+const MAX_COLLECTION_FILES = 200;
 
 // 조각 하나를 XHR로 올린다 (fetch는 업로드 진행률을 알려 주지 않음)
 function putPart(url, body, onProgress) {
@@ -1053,9 +863,10 @@ function putPart(url, body, onProgress) {
   });
 }
 
-async function uploadFile(file, days, onProgress) {
-  const key = resumeKey(file);
-  let id = memory.get(key);
+async function uploadFile(file, days, onProgress, collectionInfo = null) {
+  const isSingle = !collectionInfo;
+  const key = isSingle ? resumeKey(file) : null;
+  let id = isSingle ? memory.get(key) : null;
   let partSize;
   let done = new Set();
 
@@ -1071,18 +882,27 @@ async function uploadFile(file, days, onProgress) {
       done = new Set(status.uploaded);
     } catch (e) {
       if (e.status !== 404) throw e;
-      memory.del(key); // 서버에서 정리된 업로드: 처음부터 다시
+      memory.del(key);
       id = null;
     }
   }
   if (!id) {
-    ({ id, partSize } = await post('/api/uploads', { name: file.name, size: file.size, days }));
-    memory.set(key, id);
+    const payload = collectionInfo
+      ? {
+          name: collectionInfo.name,
+          size: file.size,
+          days,
+          collection: collectionInfo.collection,
+          path: collectionInfo.path,
+        }
+      : { name: file.name, size: file.size, days };
+    ({ id, partSize } = await post('/api/uploads', payload));
+    if (isSingle) memory.set(key, id);
   }
 
   const total = Math.ceil(file.size / partSize);
   const sizeOf = (n) => (n === total ? file.size - partSize * (total - 1) : partSize);
-  if (done.size) say(`${file.name} 이어서 올리는 중… (${done.size}/${total} 조각 완료)`);
+  if (isSingle && done.size) say(`${file.name} 이어서 올리는 중… (${done.size}/${total} 조각 완료)`);
 
   // 진행률: 이미 올라간 조각 + 진행 중인 조각의 전송량. 속도는 이번에 보낸 양으로만 계산
   const already = [...done].reduce((sum, n) => sum + sizeOf(n), 0);
@@ -1108,18 +928,23 @@ async function uploadFile(file, days, onProgress) {
   const queue = [];
   for (let n = 1; n <= total; n++) if (!done.has(n)) queue.push(n);
   try {
-    // 조각을 동시에 PARALLEL개씩 올린다
     const runner = async () => {
       while (queue.length) {
         const n = queue.shift();
         const body = file.slice((n - 1) * partSize, n * partSize);
         for (let attempt = 1; ; attempt++) {
           try {
-            await putPart(`/api/uploads/${id}/parts/${n}`, body, (loaded) => { inflight.set(n, loaded); draw(); });
+            await putPart(`/api/uploads/${id}/parts/${n}`, body, (loaded) => {
+              inflight.set(n, loaded);
+              draw();
+            });
             break;
           } catch (e) {
             inflight.delete(n);
-            if (attempt >= 3 || e.status === 401 || e.status === 404) { queue.length = 0; throw e; }
+            if (attempt >= 3 || e.status === 401 || e.status === 404) {
+              queue.length = 0;
+              throw e;
+            }
           }
         }
         inflight.delete(n);
@@ -1130,17 +955,17 @@ async function uploadFile(file, days, onProgress) {
     };
     await Promise.all(Array.from({ length: Math.min(PARALLEL, queue.length) }, runner));
     await post(`/api/uploads/${id}/complete`);
-    memory.del(key);
+    if (isSingle) memory.del(key);
   } catch (e) {
-    // 서버가 업로드를 없앴거나(404) 파일 검증에 실패(400)한 경우만 기억을 지운다.
-    // 그 외(네트워크 끊김, 로그인 만료 등)는 기억을 남겨 다시 고르면 이어서 올린다
-    if (e.status === 404 || e.status === 400) memory.del(key);
-    else e.message += ' — 같은 파일을 다시 선택하면 이어서 올립니다.';
+    if (isSingle) {
+      if (e.status === 404 || e.status === 400) memory.del(key);
+      else e.message += ' — 같은 파일을 다시 선택하면 이어서 올립니다.';
+    }
     throw e;
   }
 }
 
-function createQueueRow(file) {
+function createQueueRow(displayName, fileSize, onRetry) {
   const li = document.createElement('li');
   li.className = 'queue-item';
 
@@ -1149,7 +974,7 @@ function createQueueRow(file) {
 
   const name = document.createElement('span');
   name.className = 'queue-name';
-  name.textContent = file.name;
+  name.textContent = displayName;
 
   const badge = document.createElement('span');
   badge.className = 'q-badge';
@@ -1166,85 +991,274 @@ function createQueueRow(file) {
   const meta = document.createElement('div');
   meta.className = 'q-meta';
   const leftInfo = document.createElement('span');
-  leftInfo.textContent = `0% · ${fmtSize(file.size)}`;
-  const rightInfo = document.createElement('span');
-  rightInfo.textContent = '대기 중';
-  meta.append(leftInfo, rightInfo);
+  leftInfo.textContent = `0% · ${fmtSize(fileSize)}`;
+  const rightWrap = document.createElement('span');
+  rightWrap.textContent = '대기 중';
 
+  const retryBtn = document.createElement('button');
+  retryBtn.type = 'button';
+  retryBtn.className = 'btn btn-sm q-retry';
+  retryBtn.hidden = true;
+  setBtnContent(retryBtn, ICON_RETRY, '다시 시도');
+  retryBtn.onclick = () => onRetry();
+
+  meta.append(leftInfo, rightWrap, retryBtn);
   li.append(top, track, meta);
 
   return {
     el: li,
     setState(state, detail = {}) {
       if (state === 'uploading') {
+        retryBtn.hidden = true;
+        retryBtn.disabled = false;
         badge.className = 'q-badge uploading';
         badge.textContent = '올리는 중';
         const pct = Math.floor((detail.ratio || 0) * 100);
         fill.className = 'q-fill';
         fill.style.width = `${pct}%`;
         meta.className = 'q-meta';
-        leftInfo.textContent = `${pct}% · ${fmtSize(detail.doneBytes || 0)} / ${fmtSize(file.size)}`;
-        rightInfo.textContent = detail.speed > 0
+        leftInfo.textContent = `${pct}% · ${fmtSize(detail.doneBytes || 0)} / ${fmtSize(fileSize)}`;
+        rightWrap.hidden = false;
+        rightWrap.textContent = detail.speed > 0
           ? `${fmtSize(detail.speed)}/s · 남은 시간 약 ${fmtTime(detail.left)}`
           : (detail.resuming ? '이어서 올리는 중…' : '준비 중…');
       } else if (state === 'done') {
+        retryBtn.hidden = true;
         badge.className = 'q-badge done';
         badge.textContent = '완료';
         fill.className = 'q-fill done';
         fill.style.width = '100%';
         meta.className = 'q-meta';
-        leftInfo.textContent = `100% · ${fmtSize(file.size)}`;
-        rightInfo.textContent = '올리기 완료';
+        leftInfo.textContent = `100% · ${fmtSize(fileSize)}`;
+        rightWrap.hidden = false;
+        rightWrap.textContent = '올리기 완료';
       } else if (state === 'error') {
         badge.className = 'q-badge error';
         badge.textContent = '실패';
         fill.className = 'q-fill error';
         meta.className = 'q-meta error-text';
         leftInfo.textContent = detail.message || '업로드 실패';
-        rightInfo.textContent = '';
+        rightWrap.hidden = true;
+        retryBtn.hidden = false;
+        retryBtn.disabled = false;
       }
     },
   };
 }
 
-let busy = false;
-async function upload(files) {
-  if (!files.length) return;
-  if (busy) return say('업로드가 진행 중입니다.', 'error');
-  busy = true;
+function createSummaryUI(title, totalCount, totalBytes) {
+  const box = $('queue-summary');
+  box.hidden = false;
+
+  const top = document.createElement('div');
+  top.className = 'queue-top';
+
+  const titleEl = document.createElement('span');
+  titleEl.className = 'queue-name';
+  titleEl.textContent = title;
+
+  const countBadge = document.createElement('span');
+  countBadge.className = 'q-badge uploading';
+  countBadge.textContent = `0/${totalCount}개 완료`;
+  top.append(titleEl, countBadge);
+
+  const track = document.createElement('div');
+  track.className = 'q-track';
+  const fill = document.createElement('div');
+  fill.className = 'q-fill';
+  track.append(fill);
+
+  const meta = document.createElement('div');
+  meta.className = 'q-meta';
+  const left = document.createElement('span');
+  const right = document.createElement('span');
+  meta.append(left, right);
+
+  box.replaceChildren(top, track, meta);
+
+  return {
+    update(doneBytes, doneCount, errorCount, activeCount) {
+      const pct = totalBytes > 0 ? Math.min(100, Math.floor((doneBytes / totalBytes) * 100)) : (doneCount === totalCount ? 100 : 0);
+      countBadge.textContent = `${doneCount}/${totalCount}개 완료`;
+      fill.style.width = `${pct}%`;
+      left.textContent = `${pct}% · ${fmtSize(doneBytes)} / ${fmtSize(totalBytes)}`;
+
+      if (doneCount === totalCount) {
+        countBadge.className = 'q-badge done';
+        fill.className = 'q-fill done';
+        right.textContent = '컬렉션 업로드 완료';
+      } else if (activeCount === 0 && errorCount > 0) {
+        countBadge.className = 'q-badge error';
+        fill.className = 'q-fill error';
+        right.textContent = `${errorCount}개 실패`;
+      } else {
+        countBadge.className = 'q-badge uploading';
+        fill.className = 'q-fill';
+        right.textContent = errorCount > 0 ? `올리는 중 (${errorCount}개 실패)` : '올리는 중…';
+      }
+    },
+  };
+}
+
+function normalizeRelativePath(rawPath, fallbackName) {
+  const cleanSeg = (s) => s.replace(/[\u0000-\u001f\u007f]/g, '');
+  const cleaned = cleanSeg(String(rawPath || fallbackName || ''))
+    .replace(/\\/g, '/')
+    .split('/')
+    .filter((seg) => seg && seg !== '.' && seg !== '..')
+    .join('/');
+  return cleaned || cleanSeg(String(fallbackName || 'file')).replace(/[/\\]/g, '_') || 'file';
+}
+
+let activeUploads = 0;
+function updateQueueClearVisibility() {
+  $('queue-clear').hidden = activeUploads > 0;
+}
+
+async function startUpload(items, { isFolder = false, singleFolderName = null } = {}) {
+  if (!items.length) {
+    say('올릴 수 있는 파일이 없습니다.', 'error');
+    return;
+  }
+  if (activeUploads > 0) {
+    say('업로드가 진행 중입니다.', 'error');
+    return;
+  }
+  if (items.length > MAX_COLLECTION_FILES) {
+    say(`한 번에 최대 ${MAX_COLLECTION_FILES}개까지 올릴 수 있습니다. (선택한 파일: ${items.length}개)`, 'error');
+    return;
+  }
+
+  const normalized = items.map((entry) => {
+    const file = entry.file || entry;
+    const path = normalizeRelativePath(entry.path || file.webkitRelativePath || file.name, file.name);
+    const name = path.split('/').pop() || file.name;
+    return { file, path, name };
+  });
+
+  const isCollection = isFolder || items.length > 1;
+  if (isCollection && normalized.some((it) => it.path.length > 512)) {
+    say('파일 경로는 512자를 넘을 수 없습니다.', 'error');
+    return;
+  }
+
   const days = retentionDays;
-  const rows = files.map((file) => createQueueRow(file));
+  let collectionId = null;
+  let collectionTitle = '';
+
+  if (isCollection) {
+    const trimmedFolder = singleFolderName && singleFolderName.trim();
+    collectionTitle = (trimmedFolder ? trimmedFolder : `파일 ${items.length}개`).slice(0, 200);
+    try {
+      const res = await post('/api/collections', { title: collectionTitle, days });
+      collectionId = res.id;
+    } catch (e) {
+      say(e.message || '컬렉션을 만들지 못했습니다.', 'error');
+      return;
+    }
+  }
+
+  const totalBytes = normalized.reduce((sum, it) => sum + (it.file.size || 0), 0);
+  const itemBytes = new Array(normalized.length).fill(0);
+  const itemStates = new Array(normalized.length).fill('pending');
+
+  const summaryUI = isCollection ? createSummaryUI(collectionTitle, normalized.length, totalBytes) : null;
+  if (!isCollection) {
+    $('queue-summary').hidden = true;
+    $('queue-summary').replaceChildren();
+  }
+
+  const syncSummary = () => {
+    if (!summaryUI) return;
+    const doneBytes = itemBytes.reduce((s, b) => s + b, 0);
+    const doneCount = itemStates.filter((s) => s === 'done').length;
+    const errorCount = itemStates.filter((s) => s === 'error').length;
+    summaryUI.update(doneBytes, doneCount, errorCount, activeUploads);
+  };
+
+  const rows = normalized.map((item, idx) =>
+    createQueueRow(isCollection ? item.path : item.file.name, item.file.size, () => runItem(idx, true))
+  );
   $('queue').replaceChildren(...rows.map((r) => r.el));
   $('queue-wrap').hidden = false;
   $('queue-clear').hidden = true;
 
-  try {
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      const row = rows[i];
-      row.setState('uploading', { ratio: 0, doneBytes: 0, speed: 0, left: 0 });
-      try {
-        await uploadFile(file, days, (info) => row.setState('uploading', info));
-        row.setState('done');
-      } catch (e) {
-        row.setState('error', { message: e.message });
-        throw e;
+  async function runItem(idx, isRetry = false) {
+    if (itemStates[idx] === 'uploading' || itemStates[idx] === 'done') return;
+    const item = normalized[idx];
+    const row = rows[idx];
+    itemStates[idx] = 'uploading';
+    itemBytes[idx] = 0;
+    activeUploads++;
+    updateQueueClearVisibility();
+    row.setState('uploading', { ratio: 0, doneBytes: 0, speed: 0, left: 0 });
+    syncSummary();
+
+    const collectionInfo = collectionId
+      ? { collection: collectionId, path: item.path, name: item.name }
+      : null;
+
+    try {
+      await uploadFile(
+        item.file,
+        days,
+        (info) => {
+          itemBytes[idx] = info.doneBytes || 0;
+          row.setState('uploading', info);
+          syncSummary();
+        },
+        collectionInfo
+      );
+      itemStates[idx] = 'done';
+      itemBytes[idx] = item.file.size;
+      row.setState('done');
+      if (isRetry) {
+        const allDone = itemStates.every((s) => s === 'done');
+        say(allDone ? '모든 파일 업로드를 완료했습니다.' : `${item.name} 업로드를 완료했습니다.`, 'success');
+        await refresh();
       }
+    } catch (e) {
+      itemStates[idx] = 'error';
+      itemBytes[idx] = 0;
+      row.setState('error', { message: e.message });
+      if (isRetry) say(e.message, 'error');
+    } finally {
+      activeUploads--;
+      updateQueueClearVisibility();
+      syncSummary();
     }
-    say('업로드 완료', 'success');
-    await refresh();
-  } catch (e) {
-    say(e.message, 'error');
-  } finally {
-    busy = false;
-    $('queue-clear').hidden = false;
-    $('input').value = '';
   }
+
+  let cursor = 0;
+  const workerCount = Math.min(FILE_CONCURRENCY, normalized.length);
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (cursor < normalized.length) {
+      const idx = cursor++;
+      await runItem(idx, false);
+    }
+  });
+
+  await Promise.all(workers);
+
+  const doneCount = itemStates.filter((s) => s === 'done').length;
+  const errorCount = itemStates.filter((s) => s === 'error').length;
+  if (errorCount === 0) {
+    say(isCollection ? '컬렉션 업로드를 완료했습니다.' : '업로드 완료', 'success');
+  } else {
+    say(`${errorCount}개 파일 업로드에 실패했습니다. 실패한 항목에서 다시 시도하세요.`, 'error');
+  }
+  if (doneCount > 0) {
+    await refresh().catch(() => {});
+  }
+  $('input-files').value = '';
+  $('input-dir').value = '';
 }
 
 $('queue-clear').onclick = () => {
-  if (busy) return;
+  if (activeUploads > 0) return;
   $('queue-wrap').hidden = true;
+  $('queue-summary').hidden = true;
+  $('queue-summary').replaceChildren();
   $('queue').replaceChildren();
 };
 
@@ -1284,19 +1298,124 @@ $('logout').onclick = async () => {
   await post('/api/logout');
   $('list').replaceChildren();
   $('queue').replaceChildren();
+  $('queue-summary').replaceChildren();
+  $('queue-summary').hidden = true;
   $('queue-wrap').hidden = true;
   show(false);
   say('');
 };
 
-$('input').onchange = (e) => upload([...e.target.files]);
+$('pick-files').onclick = (e) => {
+  e.stopPropagation();
+  $('input-files').click();
+};
+$('pick-dir').onclick = (e) => {
+  e.stopPropagation();
+  $('input-dir').click();
+};
+$('drop').onclick = (e) => {
+  if (e.target.closest('button')) return;
+  $('input-files').click();
+};
 $('drop').onkeydown = (e) => {
+  if (e.target !== $('drop')) return;
   if (e.key === 'Enter' || e.key === ' ') {
     e.preventDefault();
-    $('input').click();
+    $('input-files').click();
   }
 };
-$('drop').ondragover = (e) => { e.preventDefault(); $('drop').classList.add('over'); };
+
+$('input-files').onchange = (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length) return;
+  startUpload(
+    files.map((file) => ({ file, path: file.name })),
+    { isFolder: false, singleFolderName: null }
+  );
+};
+
+$('input-dir').onchange = (e) => {
+  const files = [...e.target.files];
+  e.target.value = '';
+  if (!files.length) return;
+  const firstRoot = files[0].webkitRelativePath ? files[0].webkitRelativePath.split('/')[0] : '';
+  const sameRoot = firstRoot && files.every((f) => (f.webkitRelativePath || '').startsWith(`${firstRoot}/`));
+  startUpload(
+    files.map((file) => ({ file, path: file.webkitRelativePath || file.name })),
+    { isFolder: true, singleFolderName: sameRoot ? firstRoot : null }
+  );
+};
+
+// FileSystemEntry 재귀 탐색 (브라우저 readEntries는 100개씩 끊어 주므로 빈 배열이 나올 때까지 반복)
+function readAllEntries(dirReader) {
+  return new Promise((resolve, reject) => {
+    const all = [];
+    const next = () => {
+      dirReader.readEntries(
+        (batch) => {
+          if (!batch.length) resolve(all);
+          else {
+            all.push(...batch);
+            next();
+          }
+        },
+        reject
+      );
+    };
+    next();
+  });
+}
+
+function fileFromEntry(entry) {
+  return new Promise((resolve, reject) => entry.file(resolve, reject));
+}
+
+async function walkEntry(entry, prefix = '') {
+  const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+  if (entry.isFile) {
+    const file = await fileFromEntry(entry);
+    return [{ file, path: relPath }];
+  }
+  if (entry.isDirectory) {
+    const children = await readAllEntries(entry.createReader());
+    const nested = await Promise.all(children.map((ch) => walkEntry(ch, relPath)));
+    return nested.flat();
+  }
+  return [];
+}
+
+function extractDropItems(dataTransfer) {
+  const rawItems = dataTransfer?.items ? [...dataTransfer.items] : [];
+  const entries = rawItems
+    .filter((it) => it.kind === 'file' && typeof it.webkitGetAsEntry === 'function')
+    .map((it) => it.webkitGetAsEntry())
+    .filter(Boolean);
+  const fallbackFiles = dataTransfer?.files ? [...dataTransfer.files] : [];
+  return { entries, fallbackFiles };
+}
+
+async function handleDropPayload({ entries, fallbackFiles }) {
+  if (entries.length) {
+    const isFolder = entries.some((en) => en.isDirectory);
+    const singleFolderName = entries.length === 1 && entries[0].isDirectory ? entries[0].name : null;
+    const nested = await Promise.all(entries.map((en) => walkEntry(en, '')));
+    const collected = nested.flat();
+    await startUpload(collected, { isFolder, singleFolderName });
+    return;
+  }
+  if (fallbackFiles.length) {
+    await startUpload(
+      fallbackFiles.map((file) => ({ file, path: file.name })),
+      { isFolder: false, singleFolderName: null }
+    );
+  }
+}
+
+$('drop').ondragover = (e) => {
+  e.preventDefault();
+  $('drop').classList.add('over');
+};
 $('drop').ondragleave = () => $('drop').classList.remove('over');
 $('drop').ondrop = (e) => {
   e.preventDefault();
@@ -1304,7 +1423,8 @@ $('drop').ondrop = (e) => {
   dragDepth = 0;
   $('drop-overlay').hidden = true;
   $('drop').classList.remove('over');
-  upload([...e.dataTransfer.files]);
+  const payload = extractDropItems(e.dataTransfer);
+  handleDropPayload(payload).catch((err) => say(err.message || '파일을 읽지 못했습니다.', 'error'));
 };
 
 // 창 어디에 파일을 끌어와도 전체 화면 드롭 오버레이 표시
@@ -1330,9 +1450,62 @@ window.addEventListener('drop', (e) => {
   dragDepth = 0;
   $('drop-overlay').hidden = true;
   $('drop').classList.remove('over');
-  if (!$('app').hidden && e.dataTransfer?.files?.length) {
-    upload([...e.dataTransfer.files]);
+  if (!$('app').hidden) {
+    const payload = extractDropItems(e.dataTransfer);
+    handleDropPayload(payload).catch((err) => say(err.message || '파일을 읽지 못했습니다.', 'error'));
   }
+});
+
+// Ctrl+V 붙여넣기 업로드
+function formatPasteTimestamp(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
+window.addEventListener('paste', (e) => {
+  if (!isAuthed || $('app').hidden) return;
+  const active = document.activeElement;
+  if (active && (active.isContentEditable || active.tagName === 'TEXTAREA' || (active.tagName === 'INPUT' && active.type !== 'file' && active.type !== 'checkbox'))) {
+    return;
+  }
+  const cd = e.clipboardData;
+  if (!cd) return;
+
+  const rawFiles = [];
+  if (cd.items && cd.items.length) {
+    for (const item of cd.items) {
+      if (item.kind === 'file') {
+        const f = item.getAsFile();
+        if (f) rawFiles.push(f);
+      }
+    }
+  } else if (cd.files && cd.files.length) {
+    rawFiles.push(...cd.files);
+  }
+  if (!rawFiles.length) return;
+
+  e.preventDefault();
+  const stamp = formatPasteTimestamp();
+  let unnamedCount = 0;
+  const prepared = rawFiles.map((f) => {
+    const isUnnamedImage =
+      !f.name ||
+      f.name === 'blob' ||
+      (f.type && f.type.startsWith('image/') && f.name === 'image.png' && Math.abs(Date.now() - f.lastModified) < 5000);
+    if (!isUnnamedImage && f.name) {
+      return { file: f, path: f.name };
+    }
+    unnamedCount++;
+    const suffix = unnamedCount > 1 ? `-${unnamedCount}` : '';
+    const newName = `붙여넣기-${stamp}${suffix}.png`;
+    const renamed = new File([f], newName, {
+      type: f.type || 'image/png',
+      lastModified: f.lastModified || Date.now(),
+    });
+    return { file: renamed, path: newName };
+  });
+
+  startUpload(prepared, { isFolder: false, singleFolderName: null });
 });
 
 refresh().catch(() => show(false));
