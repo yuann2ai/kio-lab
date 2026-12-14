@@ -80,14 +80,17 @@ async function createUpload(request, env) {
   const size = body?.size;
   if (!name || !Number.isInteger(size) || size <= 0) return fail(400, '파일 정보가 올바르지 않습니다. (빈 파일은 불가)');
   if (size > MAX_FILE) return fail(413, '파일은 1GB까지 올릴 수 있습니다.');
+  const days = body?.days === undefined ? 7 : body.days;
+  if (![1, 3, 7].includes(days)) return fail(400, '보관 기간은 1, 3, 7일 중 하나여야 합니다.');
+  const ttl = days * 24 * 3600;
 
   const id = b64url(crypto.getRandomValues(new Uint8Array(16)));
   const t = now();
   // 상한 확인과 용량 예약을 한 문장으로 처리 (동시 업로드 대비)
   const res = await env.DB.prepare(
-    `INSERT INTO files (id, name, size, created_at, expires_at)
-     SELECT ?1, ?2, ?3, ?4, ?5 WHERE (SELECT COALESCE(SUM(size), 0) FROM files) + ?3 <= ?6`
-  ).bind(id, name, size, t, t + PENDING_TTL, MAX_TOTAL).run();
+    `INSERT INTO files (id, name, size, created_at, expires_at, ttl)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COALESCE(SUM(size), 0) FROM files) + ?3 <= ?7`
+  ).bind(id, name, size, t, t + PENDING_TTL, ttl, MAX_TOTAL).run();
   if (!res.meta.changes) return fail(507, '전체 저장 공간이 가득 찼습니다.');
 
   const upload = await storage(env).createMultipartUpload(id);
@@ -138,7 +141,7 @@ async function completeUpload(env, id) {
     return fail(400, '파일 크기가 일치하지 않습니다.');
   }
   await env.DB.batch([
-    env.DB.prepare('UPDATE files SET ready = 1, upload_id = NULL, expires_at = ? WHERE id = ?').bind(now() + TTL, id),
+    env.DB.prepare('UPDATE files SET ready = 1, upload_id = NULL, expires_at = ? WHERE id = ?').bind(now() + (file.ttl ?? TTL), id),
     env.DB.prepare('DELETE FROM parts WHERE file_id = ?').bind(id),
   ]);
   return json({ ok: true, path: `/d/${id}` });
@@ -178,7 +181,7 @@ function parseRange(header, size) {
 const notFound = () =>
   new Response('파일이 없거나 만료되었습니다.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 
-async function download(request, env, id) {
+async function download(request, env, ctx, id) {
   const file = await env.DB.prepare('SELECT * FROM files WHERE id = ? AND ready = 1 AND expires_at > ?').bind(id, now()).first();
   if (!file) return notFound();
   const range = parseRange(request.headers.get('Range'), file.size);
@@ -187,6 +190,14 @@ async function download(request, env, id) {
   }
   const object = await storage(env).get(id, range ? { range } : {});
   if (!object) return notFound();
+  if (!range || range.offset === 0) {
+    const inc = env.DB.prepare('UPDATE files SET downloads = downloads + 1 WHERE id = ?')
+      .bind(id)
+      .run()
+      .catch((e) => console.error('download count failed', id, e));
+    if (ctx?.waitUntil) ctx.waitUntil(inc);
+    else await inc;
+  }
   const encoded = encodeURIComponent(file.name).replace(/['()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
   const partial = range
     ? { 'Content-Range': `bytes ${range.offset}-${range.offset + range.length - 1}/${file.size}`, 'Content-Length': String(range.length) }
@@ -204,6 +215,23 @@ async function download(request, env, id) {
       'X-Robots-Tag': 'noindex',
     },
   });
+}
+
+async function publicInfo(env, id) {
+  const file = await env.DB.prepare(
+    'SELECT name, size, expires_at FROM files WHERE id = ? AND ready = 1 AND expires_at > ?'
+  ).bind(id, now()).first();
+  const headers = { 'X-Robots-Tag': 'noindex' };
+  if (!file) return json({ error: '파일이 없거나 만료되었습니다.' }, 404, headers);
+  return json({ name: file.name, size: file.size, expires_at: file.expires_at }, 200, headers);
+}
+
+async function sharePage(request, env) {
+  if (!env.ASSETS) return notFound();
+  let res = await env.ASSETS.fetch(new Request(new URL('/share', request.url)));
+  if (res.status === 404) res = await env.ASSETS.fetch(new Request(new URL('/share.html', request.url)));
+  if (!res.ok) return notFound();
+  return res;
 }
 
 // 상태 점검: D1과 파일 저장소에 실제로 접근해 본다. 로그인 없이 열려 있으므로
@@ -235,16 +263,22 @@ async function health(request, env) {
   return res;
 }
 
-async function handle(request, env) {
+async function handle(request, env, ctx) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
 
   let m = /^\/d\/([\w-]{22})$/.exec(path);
-  if (m && method === 'GET') return download(request, env, m[1]);
+  if (m && method === 'GET') return download(request, env, ctx, m[1]);
+  if ((m = /^\/f\/([\w-]{22})$/.exec(path)) && method === 'GET') return sharePage(request, env);
   if (!path.startsWith('/api/')) return fail(404, 'not found');
   if (path === '/api/config' && method === 'GET') return json({ siteKey: env.TURNSTILE_SITE_KEY || '' });
   if (path === '/api/health' && method === 'GET') return health(request, env);
+  if (path.startsWith('/api/public/') && method === 'GET') {
+    const pm = /^\/api\/public\/([\w-]{22})$/.exec(path);
+    if (!pm) return json({ error: '파일이 없거나 만료되었습니다.' }, 404, { 'X-Robots-Tag': 'noindex' });
+    return publicInfo(env, pm[1]);
+  }
 
   if (!env.UPLOAD_PASSWORD || !env.SESSION_SECRET || !env.TURNSTILE_SECRET_KEY) return fail(500, '서버에 비밀값이 설정되지 않았습니다.');
   const origin = request.headers.get('Origin');
@@ -256,7 +290,7 @@ async function handle(request, env) {
 
   if (path === '/api/files' && method === 'GET') {
     const [list, usage] = await env.DB.batch([
-      env.DB.prepare('SELECT id, name, size, expires_at FROM files WHERE ready = 1 AND expires_at > ? ORDER BY created_at DESC').bind(now()),
+      env.DB.prepare('SELECT id, name, size, expires_at, created_at, downloads FROM files WHERE ready = 1 AND expires_at > ? ORDER BY created_at DESC').bind(now()),
       // 용량 상한 계산과 같은 기준 (미완료 업로드의 예약분 포함)
       env.DB.prepare('SELECT COALESCE(SUM(size), 0) AS used FROM files'),
     ]);

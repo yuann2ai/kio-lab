@@ -5,7 +5,9 @@ CREATE TABLE IF NOT EXISTS files (
   upload_id TEXT,
   ready INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL
+  expires_at INTEGER NOT NULL,
+  downloads INTEGER NOT NULL DEFAULT 0,
+  ttl INTEGER
 );
 CREATE TABLE IF NOT EXISTS parts (
   file_id TEXT NOT NULL,

@@ -3,11 +3,13 @@
 비공개 임시 파일 공유 (Cloudflare Workers + D1, 파일은 S3 호환 저장소 — 배포본은 Oracle Object Storage, 로컬은 R2 시뮬레이터)
 
 - 업로드·목록·삭제: 공용 비밀번호로 로그인한 사람만
-- 다운로드: 링크를 아는 사람 누구나
-- 파일당 1GB, 전체 8GiB, 7일 뒤 삭제 (`src/index.js` 상단에서 변경)
+- 공유 페이지(`/f/<id>`)와 다운로드(`/d/<id>`): 링크를 아는 사람 누구나
+- 파일당 1GB, 전체 8GiB, 보관 기간 1·3·7일 선택 (기본 7일, `POST /api/uploads`의 `days`)
 - 이어올리기: 업로드가 끊겨도 같은 파일을 다시 선택하면 빠진 조각만 올림 (마지막 조각 업로드 후 24시간 이내, 같은 브라우저에서)
-- 업로드는 20MB 조각을 4개씩 동시에 올리고, 진행률·속도·남은 시간을 보여 준다. 저장 공간 사용량도 표시 (`/api/files`의 `used`·`limit`)
-- 다운로드는 이어받기(Range 요청, 206) 지원
+- 업로드는 20MB 조각을 4개씩 동시에 올리고, 진행률·속도·남은 시간을 보여 준다. 저장 공간 사용량(`used`·`limit`)과 파일별 생성 시각(`created_at`)·다운로드 횟수(`downloads`)도 반환한다.
+- 다운로드는 이어받기(Range 요청, 206) 지원. Range가 없거나 0바이트부터 시작하는 GET 요청만 `downloads`를 1 증가시킨다.
+- 공개 파일 정보 `GET /api/public/<id>`: 로그인 없이 `{ name, size, expires_at }` 조회 (없거나 만료되면 404, `Cache-Control: no-store`, `X-Robots-Tag: noindex`)
+- 공유 페이지 `GET /f/<id>`: 로그인 없이 `public/share.html` 반환 (잘못된 id는 404)
 - 상태 점검 `GET /api/health`: D1과 파일 저장소에 실제로 접근해 `{"ok":true,...}` (실패 시 503). 로그인 불필요, 저장소 요청 수를 아끼려고 60초 캐시
 - 로그인 화면에 Cloudflare Turnstile(사람 확인)과 IP당 15분 10회 제한 적용
 
@@ -22,15 +24,23 @@
 
     npm install
     npm run db:local
+    npx wrangler d1 migrations apply file-share --local --env local   # 기존 로컬 DB 업그레이드 시
     npm run dev      # http://localhost:8787
     npm test         # 다른 터미널에서
+
+기존 DB를 마이그레이션할 때는 `migrations/0002_release2.sql`만 직접 실행할 수도 있다 (`schema.sql`로 새로 만든 경우에는 이미 반영되어 있으므로 생략).
+
+    npx wrangler d1 execute file-share --local --env local --file=migrations/0002_release2.sql
 
 ## 배포 (https://files.ya100.shop)
 
 `wrangler.jsonc` 최상위 설정이 배포용이다 (커스텀 도메인, S3 변수). 로컬 개발은 `env.local`(R2 시뮬레이터)을 쓴다.
 
     npx wrangler d1 create file-share --location apac   # 출력된 ID를 wrangler.jsonc 두 곳에 입력
-    npx wrangler d1 execute file-share --remote --file=schema.sql
+    npx wrangler d1 execute file-share --remote --file=schema.sql   # 신규 설치
+    # 기존 배포본 업그레이드 시:
+    # npx wrangler d1 migrations apply file-share --remote
+    # 또는 npx wrangler d1 execute file-share --remote --file=migrations/0002_release2.sql
     npx wrangler deploy
     npx wrangler secret bulk <비밀값 JSON>   # UPLOAD_PASSWORD, SESSION_SECRET, TURNSTILE_SECRET_KEY, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY
 

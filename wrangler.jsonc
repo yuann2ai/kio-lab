@@ -2,7 +2,7 @@
   "name": "file-share",
   "main": "src/index.js",
   "compatibility_date": "2026-06-01",
-  "assets": { "directory": "./public" },
+  "assets": { "directory": "./public", "binding": "ASSETS" },
   // 배포본은 files.ya100.shop 커스텀 도메인만 쓴다 (workers.dev 주소 끔)
   "workers_dev": false,
   "routes": [{ "pattern": "files.ya100.shop", "custom_domain": true }],
