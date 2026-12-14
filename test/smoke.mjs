@@ -29,9 +29,9 @@ assert.equal((await post('/api/uploads', { name: 'big', size: 1024 ** 3 + 1 })).
 assert.equal((await post('/api/uploads', { name: 'bad-days', size: 1, days: 2 })).status, 400);
 ok('1GB 초과·잘못된 보관 기간(days=2) 거부');
 
-async function upload(name, data, days) {
-  const body = days === undefined ? { name, size: data.length } : { name, size: data.length, days };
-  const created = await post('/api/uploads', body);
+async function upload(name, data, opts) {
+  const extra = typeof opts === 'number' ? { days: opts } : (opts || {});
+  const created = await post('/api/uploads', { name, size: data.length, ...extra });
   assert.equal(created.status, 201);
   const { id, partSize } = await created.json();
   assert.equal((await post(`/api/uploads/${id}/complete`)).status, 409);
@@ -192,3 +192,116 @@ for (let i = 0; i < 11; i++) codes.push((await post('/api/login', { password: 'w
 assert.equal(codes.at(-1), 429);
 ok('로그인 시도 제한');
 execSync('npx wrangler d1 execute file-share --local --env local --command "DELETE FROM login_attempts"', { stdio: 'ignore' });
+
+{
+  // 컬렉션: 생성·유효성·업로드·목록·공개 API·HTML·삭제·200개 상한·예약 정리
+  assert.equal((await post('/api/collections', { title: 'bad', days: 2 })).status, 400);
+  assert.equal((await post('/api/collections', { title: '   ', days: 7 })).status, 400);
+  const colRes = await post('/api/collections', { title: '테스트 컬렉션', days: 3 });
+  assert.equal(colRes.status, 201);
+  const { id: cid } = await colRes.json();
+  assert.match(cid, /^[\w-]{22}$/);
+  ok('컬렉션 생성 및 잘못된 days 거부');
+
+  for (const badPath of ['../a', 'a//b', '/a', 'a/', './a', 'a\\b', '']) {
+    assert.equal((await post('/api/uploads', { name: 'a', size: 1, collection: cid, path: badPath })).status, 400, badPath);
+  }
+  assert.equal((await post('/api/uploads', { name: 'a', size: 1, collection: cid })).status, 400);
+  assert.equal((await post('/api/uploads', { name: 'a', size: 1, collection: 'A'.repeat(22), path: 'a' })).status, 404);
+  ok('컬렉션 잘못된 path 400·없는 컬렉션 404');
+
+  // empty 컬렉션은 목록·공개 API에서 제외됨
+  const emptyCol = await (await post('/api/collections', { title: '빈 컬렉션' })).json();
+  assert.equal((await fetch(`${BASE}/api/public/c/${emptyCol.id}`)).status, 404);
+
+  const d1 = Buffer.from('hello-sub');
+  const d2 = Buffer.from('hello-root');
+  const cf1 = await upload('z.txt', d1, { collection: cid, path: 'sub/z.txt', days: 1 });
+  const cf2 = await upload('a.txt', d2, { collection: cid, path: 'a.txt' });
+
+  const list = await (await call('/api/files')).json();
+  assert.ok(!list.files.some((f) => f.id === cf1 || f.id === cf2));
+  assert.ok(!list.collections.some((c) => c.id === emptyCol.id));
+  const colItem = list.collections.find((c) => c.id === cid);
+  assert.ok(colItem);
+  assert.equal(colItem.title, '테스트 컬렉션');
+  assert.equal(colItem.count, 2);
+  assert.equal(colItem.size, d1.length + d2.length);
+  assert.equal(colItem.downloads, 0);
+  assert.ok(Math.abs((colItem.expires_at - colItem.created_at) - 3 * 86400) < 60);
+  ok('컬렉션 파일 2개 업로드 및 /api/files 분리·집계');
+
+  const cf1Pub = await (await fetch(`${BASE}/api/public/${cf1}`)).json();
+  assert.equal(cf1Pub.expires_at, colItem.expires_at);
+  ok('컬렉션 파일 expires_at이 컬렉션 만료와 일치');
+
+  const cPub = await fetch(`${BASE}/api/public/c/${cid}`);
+  assert.equal(cPub.status, 200);
+  assert.match(cPub.headers.get('cache-control') || '', /no-store/);
+  assert.equal(cPub.headers.get('x-robots-tag'), 'noindex');
+  assert.deepEqual(await cPub.json(), {
+    title: '테스트 컬렉션',
+    expires_at: colItem.expires_at,
+    files: [
+      { id: cf2, path: 'a.txt', name: 'a.txt', size: d2.length },
+      { id: cf1, path: 'sub/z.txt', name: 'z.txt', size: d1.length },
+    ],
+  });
+  const cPub404 = await fetch(`${BASE}/api/public/c/${'A'.repeat(22)}`);
+  assert.equal(cPub404.status, 404);
+  assert.equal(cPub404.headers.get('x-robots-tag'), 'noindex');
+  assert.equal((await fetch(`${BASE}/api/public/c/bad`)).status, 404);
+  ok('공개 컬렉션 /api/public/c/<id> 200·path 정렬·404');
+
+  assert.equal((await call(`/api/collections/${cid}`, { method: 'DELETE' })).status, 200);
+  assert.equal((await fetch(`${BASE}/d/${cf1}`)).status, 404);
+  assert.equal((await fetch(`${BASE}/d/${cf2}`)).status, 404);
+  assert.equal((await fetch(`${BASE}/api/public/c/${cid}`)).status, 404);
+  assert.equal((await call(`/api/collections/${cid}`, { method: 'DELETE' })).status, 404);
+  ok('컬렉션 삭제 후 파일 다운로드 404');
+
+  // 컬렉션 파일 200개 상한 (201개째 400)
+  const { id: limitCid } = await (await post('/api/collections', { title: '상한 테스트' })).json();
+  for (let start = 0; start < 200; start += 4) {
+    const batch = Array.from({ length: 4 }, (_, j) =>
+      post('/api/uploads', { name: `f${start + j}`, size: 1, collection: limitCid, path: `f${start + j}` }));
+    const results = await Promise.all(batch);
+    for (const r of results) assert.equal(r.status, 201, r.status === 201 ? '' : await r.text());
+  }
+  assert.equal((await post('/api/uploads', { name: 'f200', size: 1, collection: limitCid, path: 'f200' })).status, 400);
+  assert.equal((await call(`/api/collections/${limitCid}`, { method: 'DELETE' })).status, 200);
+  ok('컬렉션 파일 201개째 400 차단');
+
+  // cron 정리: 만료 컬렉션(내부 파일 포함) + 24시간 지난 빈 컬렉션
+  const { id: expCid } = await (await post('/api/collections', { title: '만료 테스트' })).json();
+  const expFid = await upload('exp.txt', Buffer.from('bye'), { collection: expCid, path: 'exp.txt' });
+  execSync(
+    `npx wrangler d1 execute file-share --local --env local --command "UPDATE collections SET expires_at = 1 WHERE id = '${expCid}'; UPDATE collections SET created_at = 1 WHERE id = '${emptyCol.id}'"`,
+    { stdio: 'ignore' }
+  );
+  assert.equal((await fetch(`${BASE}/__scheduled?cron=0+*+*+*+*`)).status, 200);
+  assert.equal((await fetch(`${BASE}/d/${expFid}`)).status, 404);
+  assert.equal((await call(`/api/collections/${expCid}`, { method: 'DELETE' })).status, 404);
+  assert.equal((await call(`/api/collections/${emptyCol.id}`, { method: 'DELETE' })).status, 404);
+  ok('컬렉션 cron 정리(만료·24시간 빈 컬렉션)');
+
+  // 컬렉션 페이지 /c/<id> (200 HTML, 잘못된 id는 404). 임시 파일 삭제 시 wrangler dev가 재시작되므로 마지막에 실행
+  assert.equal((await fetch(`${BASE}/c/bad`)).status, 404);
+  const colHtmlPath = 'public/collection.html';
+  const hadColHtml = existsSync(colHtmlPath);
+  if (!hadColHtml) writeFileSync(colHtmlPath, '<!doctype html><meta charset="utf-8"><title>collection</title>');
+  try {
+    let colPageRes;
+    for (let i = 0; i < 25; i++) {
+      colPageRes = await fetch(`${BASE}/c/${cid}`);
+      if (hadColHtml || colPageRes.status !== 404) break;
+      await new Promise((r) => setTimeout(r, 200));
+    }
+    assert.equal(colPageRes.status, 200);
+    assert.match(colPageRes.headers.get('content-type') || '', /text\/html/);
+    assert.match(await colPageRes.text(), /<title>|<html|<!doctype/i);
+  } finally {
+    if (!hadColHtml && existsSync(colHtmlPath)) unlinkSync(colHtmlPath);
+  }
+  ok('컬렉션 페이지 /c/<id> 200 HTML·404');
+}

@@ -2,6 +2,7 @@ import { storage } from './storage.js';
 
 const MAX_FILE = 1024 ** 3;            // 파일당 1GB
 const MAX_TOTAL = 8 * 1024 ** 3;       // 전체 저장 상한 8GiB (Oracle Object Storage 무료 Standard 10GB 안쪽)
+const MAX_COLLECTION_FILES = 200;      // 컬렉션당 최대 파일 수
 const PART = 20 * 1024 ** 2;           // 조각 크기
 const TTL = 7 * 24 * 3600;             // 보관 7일
 const PENDING_TTL = 24 * 3600;         // 미완료 업로드 정리
@@ -74,24 +75,79 @@ async function login(request, env, url) {
   return json({ ok: true }, 200, { 'Set-Cookie': cookie(url, `${exp}.${await sign(env, exp)}`, SESSION_TTL) });
 }
 
-async function createUpload(request, env) {
+function isValidPath(p) {
+  if (typeof p !== 'string' || p.length < 1 || p.length > 512) return false;
+  if (/[\u0000-\u001f\u007f\\]/.test(p)) return false;
+  if (p.startsWith('/') || p.endsWith('/')) return false;
+  return p.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..');
+}
+
+async function createCollection(request, env) {
   const body = await request.json().catch(() => null);
-  const name = String(body?.name ?? '').replace(/[\u0000-\u001f\u007f/\\]/g, '_').slice(0, 200).toWellFormed();
-  const size = body?.size;
-  if (!name || !Number.isInteger(size) || size <= 0) return fail(400, '파일 정보가 올바르지 않습니다. (빈 파일은 불가)');
-  if (size > MAX_FILE) return fail(413, '파일은 1GB까지 올릴 수 있습니다.');
+  const title = typeof body?.title === 'string' ? body.title.trim().toWellFormed() : '';
+  if (!title || title.length > 200 || /[\u0000-\u001f\u007f]/.test(title)) {
+    return fail(400, '컬렉션 이름이 올바르지 않습니다.');
+  }
   const days = body?.days === undefined ? 7 : body.days;
   if (![1, 3, 7].includes(days)) return fail(400, '보관 기간은 1, 3, 7일 중 하나여야 합니다.');
-  const ttl = days * 24 * 3600;
 
   const id = b64url(crypto.getRandomValues(new Uint8Array(16)));
   const t = now();
+  const expiresAt = t + days * 86400;
+  await env.DB.prepare('INSERT INTO collections (id, title, created_at, expires_at) VALUES (?, ?, ?, ?)')
+    .bind(id, title, t, expiresAt)
+    .run();
+  return json({ id }, 201);
+}
+
+async function createUpload(request, env) {
+  const body = await request.json().catch(() => null);
+  const size = body?.size;
+  const hasCollection = body?.collection !== undefined && body?.collection !== null;
+  let name, collectionId = null, filePath = null, ttl = null, pendingExp;
+  const t = now();
+
+  if (hasCollection) {
+    if (!Number.isInteger(size) || size <= 0) return fail(400, '파일 정보가 올바르지 않습니다. (빈 파일은 불가)');
+    if (!isValidPath(body?.path)) return fail(400, '파일 경로가 올바르지 않습니다.');
+    if (size > MAX_FILE) return fail(413, '파일은 1GB까지 올릴 수 있습니다.');
+    filePath = body.path.toWellFormed();
+    name = filePath.split('/').at(-1).slice(0, 200);
+    collectionId = typeof body.collection === 'string' && /^[\w-]{22}$/.test(body.collection) ? body.collection : null;
+    if (!collectionId) return fail(404, '컬렉션이 없거나 만료되었습니다.');
+    const col = await env.DB.prepare('SELECT id, expires_at FROM collections WHERE id = ? AND expires_at > ?').bind(collectionId, t).first();
+    if (!col) return fail(404, '컬렉션이 없거나 만료되었습니다.');
+    pendingExp = Math.min(t + PENDING_TTL, col.expires_at);
+  } else {
+    name = String(body?.name ?? '').replace(/[\u0000-\u001f\u007f/\\]/g, '_').slice(0, 200).toWellFormed();
+    if (!name || !Number.isInteger(size) || size <= 0) return fail(400, '파일 정보가 올바르지 않습니다. (빈 파일은 불가)');
+    if (size > MAX_FILE) return fail(413, '파일은 1GB까지 올릴 수 있습니다.');
+    const days = body?.days === undefined ? 7 : body.days;
+    if (![1, 3, 7].includes(days)) return fail(400, '보관 기간은 1, 3, 7일 중 하나여야 합니다.');
+    ttl = days * 24 * 3600;
+    pendingExp = t + PENDING_TTL;
+  }
+
+  const id = b64url(crypto.getRandomValues(new Uint8Array(16)));
   // 상한 확인과 용량 예약을 한 문장으로 처리 (동시 업로드 대비)
   const res = await env.DB.prepare(
-    `INSERT INTO files (id, name, size, created_at, expires_at, ttl)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT COALESCE(SUM(size), 0) FROM files) + ?3 <= ?7`
-  ).bind(id, name, size, t, t + PENDING_TTL, ttl, MAX_TOTAL).run();
-  if (!res.meta.changes) return fail(507, '전체 저장 공간이 가득 찼습니다.');
+    `INSERT INTO files (id, name, size, created_at, expires_at, ttl, collection_id, path)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+     WHERE (SELECT COALESCE(SUM(size), 0) FROM files) + ?3 <= ?9
+       AND (?7 IS NULL OR (
+         EXISTS (SELECT 1 FROM collections WHERE id = ?7 AND expires_at > ?4)
+         AND (SELECT COUNT(*) FROM files WHERE collection_id = ?7) < ?10
+       ))`
+  ).bind(id, name, size, t, pendingExp, ttl, collectionId, filePath, MAX_TOTAL, MAX_COLLECTION_FILES).run();
+  if (!res.meta.changes) {
+    if (collectionId) {
+      const cur = await env.DB.prepare('SELECT id FROM collections WHERE id = ? AND expires_at > ?').bind(collectionId, t).first();
+      if (!cur) return fail(404, '컬렉션이 없거나 만료되었습니다.');
+      const cnt = await env.DB.prepare('SELECT COUNT(*) AS c FROM files WHERE collection_id = ?').bind(collectionId).first();
+      if (cnt && cnt.c >= MAX_COLLECTION_FILES) return fail(400, `컬렉션당 파일은 최대 ${MAX_COLLECTION_FILES}개입니다.`);
+    }
+    return fail(507, '전체 저장 공간이 가득 찼습니다.');
+  }
 
   const upload = await storage(env).createMultipartUpload(id);
   await env.DB.prepare('UPDATE files SET upload_id = ? WHERE id = ?').bind(upload.uploadId, id).run();
@@ -135,13 +191,22 @@ async function completeUpload(env, id) {
   const { results } = await env.DB.prepare('SELECT n AS partNumber, etag FROM parts WHERE file_id = ? ORDER BY n').bind(id).all();
   if (results.length !== Math.ceil(file.size / PART)) return fail(409, '아직 올라오지 않은 조각이 있습니다.');
 
+  let expiresAt = now() + (file.ttl ?? TTL);
+  if (file.collection_id) {
+    const col = await env.DB.prepare('SELECT expires_at FROM collections WHERE id = ? AND expires_at > ?')
+      .bind(file.collection_id, now())
+      .first();
+    if (!col) return fail(404, '컬렉션이 없거나 만료되었습니다.');
+    expiresAt = col.expires_at;
+  }
+
   const object = await storage(env).resumeMultipartUpload(id, file.upload_id).complete(results);
   if (object.size !== file.size) {
     await remove(env, { ...file, ready: 1 });
     return fail(400, '파일 크기가 일치하지 않습니다.');
   }
   await env.DB.batch([
-    env.DB.prepare('UPDATE files SET ready = 1, upload_id = NULL, expires_at = ? WHERE id = ?').bind(now() + (file.ttl ?? TTL), id),
+    env.DB.prepare('UPDATE files SET ready = 1, upload_id = NULL, expires_at = ? WHERE id = ?').bind(expiresAt, id),
     env.DB.prepare('DELETE FROM parts WHERE file_id = ?').bind(id),
   ]);
   return json({ ok: true, path: `/d/${id}` });
@@ -157,6 +222,22 @@ async function remove(env, file) {
     env.DB.prepare('DELETE FROM parts WHERE file_id = ?').bind(file.id),
     env.DB.prepare('DELETE FROM files WHERE id = ?').bind(file.id),
   ]);
+}
+
+async function removeCollectionFiles(env, collectionId, { limit = MAX_COLLECTION_FILES, tolerateErrors = false } = {}) {
+  const { results } = await env.DB.prepare('SELECT * FROM files WHERE collection_id = ? LIMIT ?').bind(collectionId, limit).all();
+  for (let i = 0; i < results.length; i += 10) {
+    const batch = results.slice(i, i + 10).map((file) => remove(env, file));
+    if (!tolerateErrors) {
+      await Promise.all(batch);
+    } else {
+      const settled = await Promise.allSettled(batch);
+      for (const r of settled) {
+        if (r.status === 'rejected') console.error('collection file cleanup failed', collectionId, r.reason);
+      }
+    }
+  }
+  return results.length;
 }
 
 // Range 헤더 해석 (단일 구간만). 없거나 해석할 수 없으면 null → 전체 전송, 범위 밖이면 'invalid'
@@ -226,10 +307,24 @@ async function publicInfo(env, id) {
   return json({ name: file.name, size: file.size, expires_at: file.expires_at }, 200, headers);
 }
 
-async function sharePage(request, env) {
+async function publicCollectionInfo(env, id) {
+  const t = now();
+  const headers = { 'X-Robots-Tag': 'noindex' };
+  const col = await env.DB.prepare('SELECT title, expires_at FROM collections WHERE id = ? AND expires_at > ?')
+    .bind(id, t)
+    .first();
+  if (!col) return json({ error: '컬렉션이 없거나 만료되었습니다.' }, 404, headers);
+  const { results } = await env.DB.prepare(
+    'SELECT id, path, name, size FROM files WHERE collection_id = ? AND ready = 1 AND expires_at > ? ORDER BY path ASC'
+  ).bind(id, t).all();
+  if (!results.length) return json({ error: '컬렉션이 없거나 만료되었습니다.' }, 404, headers);
+  return json({ title: col.title, expires_at: col.expires_at, files: results }, 200, headers);
+}
+
+async function serveHtml(request, env, page) {
   if (!env.ASSETS) return notFound();
-  let res = await env.ASSETS.fetch(new Request(new URL('/share', request.url)));
-  if (res.status === 404) res = await env.ASSETS.fetch(new Request(new URL('/share.html', request.url)));
+  let res = await env.ASSETS.fetch(new Request(new URL(`/${page}`, request.url)));
+  if (res.status === 404) res = await env.ASSETS.fetch(new Request(new URL(`/${page}.html`, request.url)));
   if (!res.ok) return notFound();
   return res;
 }
@@ -270,10 +365,16 @@ async function handle(request, env, ctx) {
 
   let m = /^\/d\/([\w-]{22})$/.exec(path);
   if (m && method === 'GET') return download(request, env, ctx, m[1]);
-  if ((m = /^\/f\/([\w-]{22})$/.exec(path)) && method === 'GET') return sharePage(request, env);
+  if ((m = /^\/f\/([\w-]{22})$/.exec(path)) && method === 'GET') return serveHtml(request, env, 'share');
+  if ((m = /^\/c\/([\w-]{22})$/.exec(path)) && method === 'GET') return serveHtml(request, env, 'collection');
   if (!path.startsWith('/api/')) return fail(404, 'not found');
   if (path === '/api/config' && method === 'GET') return json({ siteKey: env.TURNSTILE_SITE_KEY || '' });
   if (path === '/api/health' && method === 'GET') return health(request, env);
+  if (path.startsWith('/api/public/c/') && method === 'GET') {
+    const pm = /^\/api\/public\/c\/([\w-]{22})$/.exec(path);
+    if (!pm) return json({ error: '컬렉션이 없거나 만료되었습니다.' }, 404, { 'X-Robots-Tag': 'noindex' });
+    return publicCollectionInfo(env, pm[1]);
+  }
   if (path.startsWith('/api/public/') && method === 'GET') {
     const pm = /^\/api\/public\/([\w-]{22})$/.exec(path);
     if (!pm) return json({ error: '파일이 없거나 만료되었습니다.' }, 404, { 'X-Robots-Tag': 'noindex' });
@@ -289,12 +390,35 @@ async function handle(request, env, ctx) {
   if (!(await loggedIn(request, env))) return fail(401, '로그인이 필요합니다.');
 
   if (path === '/api/files' && method === 'GET') {
-    const [list, usage] = await env.DB.batch([
-      env.DB.prepare('SELECT id, name, size, expires_at, created_at, downloads FROM files WHERE ready = 1 AND expires_at > ? ORDER BY created_at DESC').bind(now()),
-      // 용량 상한 계산과 같은 기준 (미완료 업로드의 예약분 포함)
+    const t = now();
+    const [list, cols, usage] = await env.DB.batch([
+      env.DB.prepare(
+        'SELECT id, name, size, expires_at, created_at, downloads FROM files WHERE ready = 1 AND expires_at > ? AND collection_id IS NULL ORDER BY created_at DESC'
+      ).bind(t),
+      env.DB.prepare(
+        `SELECT c.id, c.title, c.created_at, c.expires_at,
+                COUNT(f.id) AS count,
+                COALESCE(SUM(f.size), 0) AS size,
+                COALESCE(SUM(f.downloads), 0) AS downloads
+         FROM collections c
+         JOIN files f ON f.collection_id = c.id AND f.ready = 1 AND f.expires_at > ?1
+         WHERE c.expires_at > ?1
+         GROUP BY c.id
+         HAVING COUNT(f.id) > 0
+         ORDER BY c.created_at DESC`
+      ).bind(t),
+      // 용량 상한 계산과 같은 기준 (미완료 업로드의 예약분 포함, 컬렉션 파일 포함)
       env.DB.prepare('SELECT COALESCE(SUM(size), 0) AS used FROM files'),
     ]);
-    return json({ files: list.results, used: usage.results[0].used, limit: MAX_TOTAL, maxFile: MAX_FILE });
+    return json({ files: list.results, collections: cols.results, used: usage.results[0].used, limit: MAX_TOTAL, maxFile: MAX_FILE });
+  }
+  if (path === '/api/collections' && method === 'POST') return createCollection(request, env);
+  if ((m = /^\/api\/collections\/([\w-]{22})$/.exec(path)) && method === 'DELETE') {
+    const col = await env.DB.prepare('SELECT id FROM collections WHERE id = ?').bind(m[1]).first();
+    if (!col) return fail(404, '컬렉션이 없습니다.');
+    while ((await removeCollectionFiles(env, col.id, { limit: MAX_COLLECTION_FILES })) === MAX_COLLECTION_FILES);
+    await env.DB.prepare('DELETE FROM collections WHERE id = ?').bind(col.id).run();
+    return json({ ok: true });
   }
   if (path === '/api/uploads' && method === 'POST') return createUpload(request, env);
   if ((m = /^\/api\/uploads\/([\w-]{22})$/.exec(path)) && method === 'GET') return uploadStatus(env, m[1]);
@@ -312,9 +436,27 @@ async function handle(request, env, ctx) {
 export default {
   fetch: handle,
   async scheduled(_event, env) {
-    const { results } = await env.DB.prepare('SELECT * FROM files WHERE expires_at <= ? LIMIT 200').bind(now()).all();
-    for (const file of results) {
+    const t = now();
+    const { results: expiredFiles } = await env.DB.prepare('SELECT * FROM files WHERE expires_at <= ? LIMIT 200').bind(t).all();
+    for (const file of expiredFiles) {
       await remove(env, file).catch((e) => console.error('cleanup failed', file.id, e));
+    }
+
+    const { results: deadCollections } = await env.DB.prepare(
+      `SELECT c.id FROM collections c
+       WHERE c.expires_at <= ?1
+          OR (c.created_at <= ?2 AND NOT EXISTS (SELECT 1 FROM files f WHERE f.collection_id = c.id AND f.ready = 1))
+       LIMIT 200`
+    ).bind(t, t - PENDING_TTL).all();
+
+    for (const col of deadCollections) {
+      try {
+        await removeCollectionFiles(env, col.id, { limit: 200, tolerateErrors: true });
+        const rem = await env.DB.prepare('SELECT 1 FROM files WHERE collection_id = ? LIMIT 1').bind(col.id).first();
+        if (!rem) await env.DB.prepare('DELETE FROM collections WHERE id = ?').bind(col.id).run();
+      } catch (e) {
+        console.error('collection cleanup failed', col.id, e);
+      }
     }
   },
 };
