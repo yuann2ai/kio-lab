@@ -90,7 +90,7 @@ ok('45MB 분할 업로드 후 비로그인 다운로드, 내용 일치');
   assert.equal(pub.status, 200);
   assert.match(pub.headers.get('cache-control') || '', /no-store/);
   assert.equal(pub.headers.get('x-robots-tag'), 'noindex');
-  assert.deepEqual(await pub.json(), { name: "테스트 (1)'.bin", size: data.length, expires_at: item.expires_at });
+  assert.deepEqual(await pub.json(), { name: "테스트 (1)'.bin", size: data.length, expires_at: item.expires_at }); // 제한 없으면 remaining 없음
   const pub404 = await fetch(`${BASE}/api/public/${'A'.repeat(22)}`);
   assert.equal(pub404.status, 404);
   assert.equal(pub404.headers.get('x-robots-tag'), 'noindex');
@@ -125,6 +125,26 @@ ok('45MB 분할 업로드 후 비로그인 다운로드, 내용 일치');
   assert.ok(Math.abs((d1Pub.expires_at - d1Item.created_at) - 86400) < 60);
   await call(`/api/files/${d1}`, { method: 'DELETE' });
   ok('보관 기간 days=1 적용');
+
+  // 다운로드 횟수 제한 (4차)
+  assert.equal((await post('/api/uploads', { name: 'bad-limit', size: 1, maxDownloads: 2 })).status, 400);
+  const lim = await upload('limit.txt', Buffer.from('limited body'), { maxDownloads: 1 });
+  assert.equal((await (await fetch(`${BASE}/api/public/${lim}`)).json()).remaining, 1);
+  // 올린 사람(로그인)이 받는 것은 횟수에 안 들어간다
+  assert.equal(await (await call(`/d/${lim}`)).text(), 'limited body');
+  assert.equal((await (await fetch(`${BASE}/api/public/${lim}`)).json()).remaining, 1);
+  // 동시에 두 번 받아도 하나만 성공
+  const [a, b] = await Promise.all([fetch(`${BASE}/d/${lim}`), fetch(`${BASE}/d/${lim}`)]);
+  assert.deepEqual([a.status, b.status].sort(), [200, 410]);
+  await a.arrayBuffer(); await b.arrayBuffer();
+  assert.equal((await (await fetch(`${BASE}/api/public/${lim}`)).json()).remaining, 0);
+  // 이어받기(중간부터)는 유예 시간 동안 허용, 처음부터는 거절
+  assert.equal((await fetch(`${BASE}/d/${lim}`, { headers: { Range: 'bytes=3-' } })).status, 206);
+  assert.equal((await fetch(`${BASE}/d/${lim}`, { headers: { Range: 'bytes=0-' } })).status, 410);
+  const limItem = (await (await call('/api/files')).json()).files.find((f) => f.id === lim);
+  assert.ok(limItem.max_downloads === 1 && limItem.downloads === 1 && limItem.expires_at - Date.now() / 1000 <= 3600 + 5);
+  await call(`/api/files/${lim}`, { method: 'DELETE' });
+  ok('다운로드 횟수 제한: 소유자 제외, 동시 요청 1회만, 다 쓰면 410·1시간 뒤 만료');
 
   // 상태 점검 (로그인 불필요)
   const h = await fetch(`${BASE}/api/health`);

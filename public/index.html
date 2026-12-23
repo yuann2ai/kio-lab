@@ -124,7 +124,6 @@
   }
   .turnstile-box {
     margin: 14px 0;
-    min-height: 65px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -504,6 +503,22 @@
       flex: 1;
     }
   }
+  .opt-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .qr-dialog {
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 20px;
+    width: min(320px, calc(100vw - 32px));
+    background: var(--surface);
+    color: var(--text);
+  }
+  .qr-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+  .qr-title { margin: 0 0 12px; font-weight: 700; text-align: center; overflow-wrap: anywhere; }
+  .qr-img { background: #fff; border-radius: 10px; padding: 8px; }
+  .qr-img svg { display: block; width: 100%; height: auto; }
+  .qr-url { margin: 10px 0 14px; font-size: 12px; color: var(--muted); text-align: center; overflow-wrap: anywhere; }
+  .qr-close { width: 100%; }
+
   @media (prefers-reduced-motion: reduce) {
     .usage-fill, .q-fill { transition: none; }
   }
@@ -577,11 +592,22 @@
           <input id="input-dir" type="file" webkitdirectory directory multiple hidden>
         </div>
         <div class="upload-options">
+          <div class="opt-item">
           <span class="opt-label" id="days-label">보관 기간</span>
           <div class="days-group" role="radiogroup" aria-labelledby="days-label">
             <button type="button" class="day-btn" role="radio" aria-checked="false" data-days="1">1일</button>
             <button type="button" class="day-btn" role="radio" aria-checked="false" data-days="3">3일</button>
             <button type="button" class="day-btn" role="radio" aria-checked="true" data-days="7">7일</button>
+          </div>
+          </div>
+          <div class="opt-item">
+          <span class="opt-label" id="limit-label">받기 횟수</span>
+          <div class="days-group" role="radiogroup" aria-labelledby="limit-label" title="파일 1개를 올릴 때만 적용됩니다 (폴더·여러 파일은 제한 없음)">
+            <button type="button" class="day-btn limit-btn" role="radio" aria-checked="true" data-limit="">제한 없음</button>
+            <button type="button" class="day-btn limit-btn" role="radio" aria-checked="false" data-limit="1">1회</button>
+            <button type="button" class="day-btn limit-btn" role="radio" aria-checked="false" data-limit="3">3회</button>
+            <button type="button" class="day-btn limit-btn" role="radio" aria-checked="false" data-limit="10">10회</button>
+          </div>
           </div>
         </div>
       </section>
@@ -628,10 +654,20 @@
     </div>
   </div>
 
+  <dialog id="qr-dialog" class="qr-dialog" aria-labelledby="qr-title">
+    <form method="dialog">
+      <p id="qr-title" class="qr-title"></p>
+      <div id="qr-img" class="qr-img"></div>
+      <p id="qr-url" class="qr-url"></p>
+      <button class="btn btn-primary qr-close" type="submit">닫기</button>
+    </form>
+  </dialog>
+
   <div id="toast" aria-hidden="true"></div>
   <p id="msg" class="sr-only" role="status"></p>
 
 <script src="/shared.js"></script>
+<script src="/vendor/qrcode.js"></script>
 <script>
 const {
   $,
@@ -676,6 +712,19 @@ const post = (path, body) =>
     body: JSON.stringify(body ?? {}),
   });
 
+const ICON_QR = '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>';
+
+// 공유 링크를 QR 코드로 보여 준다 (휴대폰 카메라로 바로 받기)
+function showQr(title, url) {
+  const qr = qrcode(0, 'M');
+  qr.addData(url);
+  qr.make();
+  $('qr-img').innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+  $('qr-title').textContent = title;
+  $('qr-url').textContent = url;
+  $('qr-dialog').showModal();
+}
+
 function makeCopyAction(copyBtn, shareUrl) {
   let copyTimer = null;
   copyBtn.onclick = async () => {
@@ -695,7 +744,7 @@ function makeCopyAction(copyBtn, shareUrl) {
   };
 }
 
-function buildItemCard({ iconPaths, titleText, href, metaLeft, expiresAt, downloads, shareUrl, deleteConfirm, deleteEndpoint, deleteSuccessMsg }) {
+function buildItemCard({ iconPaths, titleText, href, metaLeft, expiresAt, downloads, maxDownloads = null, shareUrl, deleteConfirm, deleteEndpoint, deleteSuccessMsg }) {
   const li = document.createElement('li');
   li.className = 'file-row';
 
@@ -730,7 +779,8 @@ function buildItemCard({ iconPaths, titleText, href, metaLeft, expiresAt, downlo
 
   if (typeof downloads === 'number') {
     const dlSpan = document.createElement('span');
-    dlSpan.textContent = `· ${downloads}회 받음`;
+    dlSpan.textContent = maxDownloads ? `· ${downloads}/${maxDownloads}회 받음` : `· ${downloads}회 받음`;
+    if (maxDownloads && downloads >= maxDownloads) dlSpan.className = 'meta-soon';
     meta.append(dlSpan);
   }
 
@@ -761,7 +811,14 @@ function buildItemCard({ iconPaths, titleText, href, metaLeft, expiresAt, downlo
     }
   };
 
-  actions.append(copyBtn, delBtn);
+  const qrBtn = document.createElement('button');
+  qrBtn.type = 'button';
+  qrBtn.className = 'btn btn-sm';
+  setBtnContent(qrBtn, ICON_QR, 'QR');
+  qrBtn.setAttribute('aria-label', `${titleText} 공유 링크 QR 코드`);
+  qrBtn.onclick = () => showQr(titleText, shareUrl);
+
+  actions.append(copyBtn, qrBtn, delBtn);
   li.append(main, actions);
   return li;
 }
@@ -814,6 +871,7 @@ async function refresh() {
         metaLeft: fmtSize(f.size),
         expiresAt: f.expires_at,
         downloads: f.downloads,
+        maxDownloads: f.max_downloads,
         shareUrl: `${location.origin}/f/${encodeURIComponent(f.id)}`,
         deleteConfirm: `${f.name} 파일을 삭제할까요?`,
         deleteEndpoint: `/api/files/${encodeURIComponent(f.id)}`,
@@ -824,10 +882,17 @@ async function refresh() {
 }
 
 let retentionDays = 7;
-document.querySelectorAll('.day-btn').forEach((btn) => {
+let downloadLimit = null;
+document.querySelectorAll('.limit-btn').forEach((btn) => {
+  btn.onclick = () => {
+    downloadLimit = btn.dataset.limit ? Number(btn.dataset.limit) : null;
+    document.querySelectorAll('.limit-btn').forEach((b) => b.setAttribute('aria-checked', String(b === btn)));
+  };
+});
+document.querySelectorAll('.day-btn[data-days]').forEach((btn) => {
   btn.onclick = () => {
     retentionDays = Number(btn.dataset.days);
-    document.querySelectorAll('.day-btn').forEach((b) => {
+    document.querySelectorAll('.day-btn[data-days]').forEach((b) => {
       b.setAttribute('aria-checked', String(b === btn));
     });
   };
@@ -895,7 +960,7 @@ async function uploadFile(file, days, onProgress, collectionInfo = null) {
           collection: collectionInfo.collection,
           path: collectionInfo.path,
         }
-      : { name: file.name, size: file.size, days };
+      : { name: file.name, size: file.size, days, ...(downloadLimit ? { maxDownloads: downloadLimit } : {}) };
     ({ id, partSize } = await post('/api/uploads', payload));
     if (isSingle) memory.set(key, id);
   }
@@ -1273,6 +1338,7 @@ window.onTurnstileLoad = async () => {
   turnstileWidget = turnstile.render('#turnstile', {
     sitekey: siteKey,
     theme: 'auto',
+    appearance: 'interaction-only', // 평소엔 안 보이고, 확인이 필요할 때만 체크박스가 뜬다
     callback: (token) => { turnstileToken = token; },
     'expired-callback': () => { turnstileToken = ''; },
     'error-callback': () => { turnstileToken = ''; },
@@ -1282,6 +1348,7 @@ window.onTurnstileLoad = async () => {
 $('login').onsubmit = async (e) => {
   e.preventDefault();
   try {
+    for (let i = 0; i < 50 && !turnstileToken && turnstileWidget !== null; i++) await new Promise((r) => setTimeout(r, 200));
     await post('/api/login', { password: $('password').value, token: turnstileToken });
     $('password').value = '';
     say('');

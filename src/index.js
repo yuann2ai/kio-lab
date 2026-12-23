@@ -6,6 +6,8 @@ const MAX_COLLECTION_FILES = 200;      // 컬렉션당 최대 파일 수
 const CLEANUP_BATCH = 20;            // 요청/cron 1회당 저장소 삭제 최대 파일 수 (Workers 무료 플랜 50 서브요청 제한 이내)
 const PART = 20 * 1024 ** 2;           // 조각 크기
 const TTL = 7 * 24 * 3600;             // 보관 7일
+const MAX_DOWNLOAD_CHOICES = [1, 3, 5, 10]; // 다운로드 횟수 제한 선택지
+const LIMIT_GRACE = 3600;              // 횟수를 다 쓴 뒤 이어받기용으로 남겨 두는 시간
 const PENDING_TTL = 24 * 3600;         // 미완료 업로드 정리
 const SESSION_TTL = 12 * 3600;
 const LOGIN_WINDOW = 15 * 60;
@@ -105,7 +107,7 @@ async function createUpload(request, env) {
   const body = await request.json().catch(() => null);
   const size = body?.size;
   const hasCollection = body?.collection !== undefined && body?.collection !== null;
-  let name, collectionId = null, filePath = null, ttl = null, pendingExp;
+  let name, collectionId = null, filePath = null, ttl = null, maxDownloads = null, pendingExp;
   const t = now();
 
   if (hasCollection) {
@@ -126,20 +128,25 @@ async function createUpload(request, env) {
     const days = body?.days === undefined ? 7 : body.days;
     if (![1, 3, 7].includes(days)) return fail(400, '보관 기간은 1, 3, 7일 중 하나여야 합니다.');
     ttl = days * 24 * 3600;
+    // 다운로드 횟수 제한 (단일 파일만). null = 제한 없음
+    maxDownloads = body?.maxDownloads ?? null;
+    if (maxDownloads !== null && !MAX_DOWNLOAD_CHOICES.includes(maxDownloads)) {
+      return fail(400, `다운로드 횟수 제한은 ${MAX_DOWNLOAD_CHOICES.join(', ')}회 또는 제한 없음 중 하나여야 합니다.`);
+    }
     pendingExp = t + PENDING_TTL;
   }
 
   const id = b64url(crypto.getRandomValues(new Uint8Array(16)));
   // 상한 확인과 용량 예약을 한 문장으로 처리 (동시 업로드 대비)
   const res = await env.DB.prepare(
-    `INSERT INTO files (id, name, size, created_at, expires_at, ttl, collection_id, path)
-     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+    `INSERT INTO files (id, name, size, created_at, expires_at, ttl, collection_id, path, max_downloads)
+     SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?11
      WHERE (SELECT COALESCE(SUM(size), 0) FROM files) + ?3 <= ?9
        AND (?7 IS NULL OR (
          EXISTS (SELECT 1 FROM collections WHERE id = ?7 AND expires_at > ?4)
          AND (SELECT COUNT(*) FROM files WHERE collection_id = ?7) < ?10
        ))`
-  ).bind(id, name, size, t, pendingExp, ttl, collectionId, filePath, MAX_TOTAL, MAX_COLLECTION_FILES).run();
+  ).bind(id, name, size, t, pendingExp, ttl, collectionId, filePath, MAX_TOTAL, MAX_COLLECTION_FILES, maxDownloads).run();
   if (!res.meta.changes) {
     if (collectionId) {
       const cur = await env.DB.prepare('SELECT id FROM collections WHERE id = ? AND expires_at > ?').bind(collectionId, t).first();
@@ -260,6 +267,9 @@ function parseRange(header, size) {
   return { offset: start, length: end - start + 1 };
 }
 
+const gone = () =>
+  new Response('다운로드 횟수를 모두 사용했습니다.', { status: 410, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Robots-Tag': 'noindex' } });
+
 const notFound = () =>
   new Response('파일이 없거나 만료되었습니다.', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
 
@@ -270,9 +280,25 @@ async function download(request, env, ctx, id) {
   if (range === 'invalid') {
     return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${file.size}`, 'Accept-Ranges': 'bytes' } });
   }
+  const counted = !range || range.offset === 0;
+  // 올린 사람(로그인 상태)이 받는 것은 횟수에 넣지 않는다
+  const owner = await loggedIn(request, env);
+  const limited = file.max_downloads !== null && !owner;
   const object = await storage(env).get(id, range ? { range } : {});
   if (!object) return notFound();
-  if (!range || range.offset === 0) {
+  if (limited && counted) {
+    // 남은 횟수 확인과 차감을 한 문장으로 (동시에 받아도 넘지 않게). 마지막 회차면 이어받기용으로
+    // LIMIT_GRACE 동안만 남겨 두고 만료시킨다.
+    const res = await env.DB.prepare(
+      `UPDATE files SET downloads = downloads + 1,
+         expires_at = CASE WHEN downloads + 1 >= max_downloads THEN MIN(expires_at, ?2) ELSE expires_at END
+       WHERE id = ?1 AND downloads < max_downloads`
+    ).bind(id, now() + LIMIT_GRACE).run();
+    if (!res.meta.changes) {
+      await object.body?.cancel?.().catch(() => {});
+      return gone();
+    }
+  } else if (counted && !owner) {
     const inc = env.DB.prepare('UPDATE files SET downloads = downloads + 1 WHERE id = ?')
       .bind(id)
       .run()
@@ -301,11 +327,14 @@ async function download(request, env, ctx, id) {
 
 async function publicInfo(env, id) {
   const file = await env.DB.prepare(
-    'SELECT name, size, expires_at FROM files WHERE id = ? AND ready = 1 AND expires_at > ?'
+    'SELECT name, size, expires_at, downloads, max_downloads FROM files WHERE id = ? AND ready = 1 AND expires_at > ?'
   ).bind(id, now()).first();
   const headers = { 'X-Robots-Tag': 'noindex' };
   if (!file) return json({ error: '파일이 없거나 만료되었습니다.' }, 404, headers);
-  return json({ name: file.name, size: file.size, expires_at: file.expires_at }, 200, headers);
+  const info = { name: file.name, size: file.size, expires_at: file.expires_at };
+  // 제한이 있는 파일만 남은 횟수를 알려 준다 (0이면 공유 페이지가 받기 버튼을 막는다)
+  if (file.max_downloads !== null) info.remaining = Math.max(0, file.max_downloads - file.downloads);
+  return json(info, 200, headers);
 }
 
 async function publicCollectionInfo(env, id) {
@@ -399,7 +428,7 @@ async function handle(request, env, ctx) {
     const t = now();
     const [list, cols, usage] = await env.DB.batch([
       env.DB.prepare(
-        'SELECT id, name, size, expires_at, created_at, downloads FROM files WHERE ready = 1 AND expires_at > ? AND collection_id IS NULL ORDER BY created_at DESC'
+        'SELECT id, name, size, expires_at, created_at, downloads, max_downloads FROM files WHERE ready = 1 AND expires_at > ? AND collection_id IS NULL ORDER BY created_at DESC'
       ).bind(t),
       env.DB.prepare(
         `SELECT c.id, c.title, c.created_at, c.expires_at,

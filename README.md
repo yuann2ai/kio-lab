@@ -8,9 +8,12 @@
 - 파일당 1GB, 전체 8GiB, 보관 기간 1·3·7일 선택 (기본 7일, `POST /api/uploads`의 `days`)
 - 이어올리기: 업로드가 끊겨도 같은 파일을 다시 선택하면 빠진 조각만 올림 (마지막 조각 업로드 후 24시간 이내, 같은 브라우저에서)
 - 업로드는 20MB 조각을 4개씩 동시에 올리고, 진행률·속도·남은 시간을 보여 준다. 저장 공간 사용량(`used`·`limit`)과 파일별 생성 시각(`created_at`)·다운로드 횟수(`downloads`)도 반환한다.
-- 다운로드는 이어받기(Range 요청, 206) 지원. Range가 없거나 0바이트부터 시작하는 GET 요청만 `downloads`를 1 증가시킨다.
-- 목록 `GET /api/files`: 로그인 필요, `{ files, collections, used, limit, maxFile }` 반환 (`files`는 단일 파일만, `collections`는 ready 파일이 있는 컬렉션별 `{ id, title, created_at, expires_at, count, size, downloads }`)
-- 공개 파일 정보 `GET /api/public/<id>`: 로그인 없이 `{ name, size, expires_at }` 조회 (없거나 만료되면 404, `Cache-Control: no-store`, `X-Robots-Tag: noindex`)
+- 다운로드는 이어받기(Range 요청, 206) 지원. Range가 없거나 0바이트부터 시작하는 GET 요청만 `downloads`를 1 증가시킨다. 로그인한 사람(올린 사람)이 받는 것은 세지 않는다.
+- 다운로드 횟수 제한 (단일 파일만): `POST /api/uploads`의 `maxDownloads`(1·3·5·10, 없으면 제한 없음. 화면에는 1·3·10회). 남은 횟수 확인과 차감을 한 SQL 문으로 처리해 동시에 받아도 넘지 않는다. 다 쓰면 처음부터 받는 요청은 410, 이어받기(중간부터)는 1시간 유예 뒤 파일이 만료된다. 횟수를 다 쓰기 전에는 중간부터 받는 요청이 횟수에 안 들어가므로, 엄격한 1회 보장(DRM)이 아니라 편의 기능이다.
+- 공유 링크 QR 코드: 목록의 QR 버튼 (브라우저에서 생성, `public/vendor/qrcode.js` — qrcode-generator 1.4.4, MIT)
+- 로그인 화면의 Turnstile은 `appearance: interaction-only`라 평소엔 보이지 않고, 확인이 필요할 때만 체크박스가 뜬다.
+- 목록 `GET /api/files`: 로그인 필요, `{ files, collections, used, limit, maxFile }` 반환 (`files`는 단일 파일만이며 `max_downloads` 포함, `collections`는 ready 파일이 있는 컬렉션별 `{ id, title, created_at, expires_at, count, size, downloads }`)
+- 공개 파일 정보 `GET /api/public/<id>`: 로그인 없이 `{ name, size, expires_at }` 조회 (횟수 제한이 있으면 `remaining` 추가) (없거나 만료되면 404, `Cache-Control: no-store`, `X-Robots-Tag: noindex`)
 - 공개 컬렉션 정보 `GET /api/public/c/<id>`: 로그인 없이 `{ title, expires_at, files: [{ id, path, name, size }] }` 조회 (`path` 순 정렬, 없거나 만료·빈 컬렉션이면 404, `Cache-Control: no-store`, `X-Robots-Tag: noindex`)
 - 공유 페이지 `GET /f/<id>`·`GET /c/<id>`: 로그인 없이 각각 `public/share.html`, `public/collection.html` 반환 (잘못된 id는 404)
 - 상태 점검 `GET /api/health`: D1과 파일 저장소에 실제로 접근해 `{"ok":true,...}` (실패 시 503). 로그인 불필요, 저장소 요청 수를 아끼려고 60초 캐시. `usedPct`는 저장 공간 사용률을 10% 단위로 내린 값(정확한 값은 `GET /api/files`)
@@ -39,7 +42,7 @@
 `schema.sql`로 새로 만든 DB는 마이그레이션 내용이 이미 들어 있으므로, 실행하지 않고 적용된 것으로 기록만 한다. `VALUES`에는 그때 `migrations/`에 있는 파일 이름을 모두 적는다 (원격은 `--local --env local` 대신 `--remote`).
 
     npx wrangler d1 migrations list file-share --local --env local   # 기록 테이블이 없으면 만들어진다
-    npx wrangler d1 execute file-share --local --env local --command "INSERT OR IGNORE INTO d1_migrations (name) VALUES ('0002_release2.sql'), ('0003_collections.sql')"
+    npx wrangler d1 execute file-share --local --env local --command "INSERT OR IGNORE INTO d1_migrations (name) VALUES ('0002_release2.sql'), ('0003_collections.sql'), ('0004_download_limit.sql')"
 
 ## 배포 (https://files.ya100.shop)
 

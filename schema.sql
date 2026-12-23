@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS files (
   expires_at INTEGER NOT NULL,
   downloads INTEGER NOT NULL DEFAULT 0,
   ttl INTEGER,
+  max_downloads INTEGER,
   collection_id TEXT,
   path TEXT
 );
