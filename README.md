@@ -23,30 +23,31 @@
 
     UPLOAD_PASSWORD="길고 추측하기 어려운 값"
     SESSION_SECRET="무작위 32자 이상"
-    # 로컬 개발은 Cloudflare의 "항상 통과" 테스트용 키로 충분 (실제 서비스는 아래 "Turnstile 설정" 참고)
+    # 로컬 개발은 Cloudflare의 "항상 통과" 테스트용 키로 충분 (아래 "Turnstile 설정" 참고)
     TURNSTILE_SECRET_KEY="1x0000000000000000000000000000000AA"
 
     npm install
-    npm run db:local
+    npm run db:local   # 새 DB를 만들 때만 (이어서 아래 "DB 마이그레이션"의 기록 단계)
     npx wrangler d1 migrations apply file-share --local --env local   # 기존 로컬 DB 업그레이드 시
     npm run dev      # http://localhost:8787
     npm test         # 다른 터미널에서
 
-기존 DB를 마이그레이션할 때는 `migrations/0002_release2.sql`과 `migrations/0003_collections.sql`을 순서대로 직접 실행할 수도 있다 (`schema.sql`로 새로 만든 경우에는 이미 반영되어 있으므로 생략).
+### DB 마이그레이션
 
-    npx wrangler d1 execute file-share --local --env local --file=migrations/0002_release2.sql
-    npx wrangler d1 execute file-share --local --env local --file=migrations/0003_collections.sql
+`migrations/`의 적용 여부는 DB의 `d1_migrations` 테이블에 기록된다. 기존 DB는 `migrations apply`로만 올린다. 파일을 `d1 execute --file`로 직접 실행하면 기록이 남지 않아, 다음 `apply`가 컬럼 중복 오류로 실패한다.
+
+`schema.sql`로 새로 만든 DB는 마이그레이션 내용이 이미 들어 있으므로, 실행하지 않고 적용된 것으로 기록만 한다. `VALUES`에는 그때 `migrations/`에 있는 파일 이름을 모두 적는다 (원격은 `--local --env local` 대신 `--remote`).
+
+    npx wrangler d1 migrations list file-share --local --env local   # 기록 테이블이 없으면 만들어진다
+    npx wrangler d1 execute file-share --local --env local --command "INSERT OR IGNORE INTO d1_migrations (name) VALUES ('0002_release2.sql'), ('0003_collections.sql')"
 
 ## 배포 (https://files.ya100.shop)
 
 `wrangler.jsonc` 최상위 설정이 배포용이다 (커스텀 도메인, S3 변수). 로컬 개발은 `env.local`(R2 시뮬레이터)을 쓴다.
 
     npx wrangler d1 create file-share --location apac   # 출력된 ID를 wrangler.jsonc 두 곳에 입력
-    npx wrangler d1 execute file-share --remote --file=schema.sql   # 신규 설치
-    # 기존 배포본 업그레이드 시:
-    # npx wrangler d1 migrations apply file-share --remote
-    # 또는 npx wrangler d1 execute file-share --remote --file=migrations/0002_release2.sql
-    #      npx wrangler d1 execute file-share --remote --file=migrations/0003_collections.sql
+    npx wrangler d1 execute file-share --remote --file=schema.sql   # 신규 설치 (이어서 위 "DB 마이그레이션"의 기록 단계)
+    npx wrangler d1 migrations apply file-share --remote   # 기존 배포본 업그레이드 시, 배포 전에
     npx wrangler deploy
     npx wrangler secret bulk <비밀값 JSON>   # UPLOAD_PASSWORD, SESSION_SECRET, TURNSTILE_SECRET_KEY, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY
 
@@ -60,15 +61,17 @@
 - 버킷 수명 주기 규칙(예: 9일 뒤 삭제, 미완료 업로드 2일 뒤 취소)을 걸어 두면 예약 정리가 실패해도 쌓이지 않는다. Oracle은 이 규칙을 쓰려면 `objectstorage-<region>` 서비스에 권한 정책이 필요하다.
 - 실제 저장소로 로컬 테스트: `.dev.vars`에 S3 키 2개를 잠깐 넣고 `npx wrangler dev --test-scheduled` (env 없이) → `npm test`. 끝나면 키를 지운다.
 
-## Turnstile 설정 (실제 서비스에 올릴 때)
+## Turnstile 설정
 
-지금 `wrangler.jsonc`의 `TURNSTILE_SITE_KEY`와 `.dev.vars`의 `TURNSTILE_SECRET_KEY`는 Cloudflare가 공개한
-"항상 통과" 테스트용 키라서, 배포해도 로그인 화면은 뜨지만 사람 확인은 실질적으로 동작하지 않는다.
+- 배포본: `wrangler.jsonc` 최상위 `vars`에 실제 위젯 `file-share`(허용 도메인 `files.ya100.shop`)의 Site Key가 들어 있다. Secret Key는 Worker secret이다.
+- 로컬: `env.local`의 Site Key와 `.dev.vars`의 Secret Key는 Cloudflare가 공개한 "항상 통과" 테스트용 키라서 실제로 사람을 확인하지는 않는다.
+
+다른 도메인에 새로 배포할 때:
 
 1. [Cloudflare 대시보드 → Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile)에서 위젯을 하나 만든다.
-2. 발급된 **Site Key**를 `wrangler.jsonc`의 `vars.TURNSTILE_SITE_KEY`에 넣는다 (공개값, 커밋해도 안전).
+2. 발급된 **Site Key**를 `wrangler.jsonc` 최상위의 `vars.TURNSTILE_SITE_KEY`에 넣는다 (공개값, 커밋해도 안전).
 3. 발급된 **Secret Key**는 `npx wrangler secret put TURNSTILE_SECRET_KEY`로 등록한다 (절대 커밋 금지).
 
 ## 아직 없는 것
 
-이어받기, 사용자별 계정, 파일별 비밀번호, 다운로드 횟수 제한, 종단간 암호화
+사용자별 계정, 파일별 비밀번호, 다운로드 횟수 제한, 종단간 암호화
