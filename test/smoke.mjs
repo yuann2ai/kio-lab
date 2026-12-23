@@ -131,7 +131,7 @@ ok('45MB 분할 업로드 후 비로그인 다운로드, 내용 일치');
   assert.equal(h.status, 200);
   const hj = await h.json();
   assert.equal(hj.ok && hj.db && hj.storage, true);
-  assert.equal(typeof hj.usedPct, 'number');
+  assert.ok(Number.isFinite(hj.usedPct) && hj.usedPct >= 0 && hj.usedPct % 10 === 0); // 공개 응답이라 10% 단위만
   ok('상태 점검 /api/health');
 }
 

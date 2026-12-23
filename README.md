@@ -13,7 +13,8 @@
 - 공개 파일 정보 `GET /api/public/<id>`: 로그인 없이 `{ name, size, expires_at }` 조회 (없거나 만료되면 404, `Cache-Control: no-store`, `X-Robots-Tag: noindex`)
 - 공개 컬렉션 정보 `GET /api/public/c/<id>`: 로그인 없이 `{ title, expires_at, files: [{ id, path, name, size }] }` 조회 (`path` 순 정렬, 없거나 만료·빈 컬렉션이면 404, `Cache-Control: no-store`, `X-Robots-Tag: noindex`)
 - 공유 페이지 `GET /f/<id>`·`GET /c/<id>`: 로그인 없이 각각 `public/share.html`, `public/collection.html` 반환 (잘못된 id는 404)
-- 상태 점검 `GET /api/health`: D1과 파일 저장소에 실제로 접근해 `{"ok":true,...}` (실패 시 503). 로그인 불필요, 저장소 요청 수를 아끼려고 60초 캐시
+- 상태 점검 `GET /api/health`: D1과 파일 저장소에 실제로 접근해 `{"ok":true,...}` (실패 시 503). 로그인 불필요, 저장소 요청 수를 아끼려고 60초 캐시. `usedPct`는 저장 공간 사용률을 10% 단위로 내린 값(정확한 값은 `GET /api/files`)
+- 변경 내역: [RELEASE_NOTES.md](RELEASE_NOTES.md)
 - 로그인 화면에 Cloudflare Turnstile(사람 확인)과 IP당 15분 10회 제한 적용
 
 ## 로컬 실행

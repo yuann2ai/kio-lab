@@ -338,15 +338,18 @@ async function health(request, env) {
   const hit = cache && (await cache.match(key));
   if (hit) return hit;
   const result = { ok: true, db: false, storage: false, at: now() };
+  let row = null;
   try {
-    const row = await env.DB.prepare('SELECT COALESCE(SUM(size), 0) AS used FROM files').first();
+    row = await env.DB.prepare('SELECT COALESCE(SUM(size), 0) AS used FROM files').first();
     result.db = true;
-    // 사용률만 내보낸다 (파일 이름·개수는 로그인 뒤 /api/files에서만). 서버 자원 감시가 읽는다.
-    result.usedPct = Math.round((row.used / MAX_TOTAL) * 1000) / 10;
   } catch (e) {
     result.ok = false;
     result.dbError = String(e.message || e).slice(0, 200);
   }
+  // 서버 자원 감시(70% 경고)가 읽는 사용률. 공개 응답이라 업로드·삭제 시점이 드러나지 않게 10% 단위로 내린다.
+  // 내림이라 70은 실제 70% 이상일 때만 나온다. 정확한 값은 로그인 뒤 /api/files에서.
+  const pct = (row?.used / MAX_TOTAL) * 100;
+  if (Number.isFinite(pct)) result.usedPct = Math.floor(pct / 10) * 10;
   try {
     const st = storage(env);
     if (st.check) await st.check();
